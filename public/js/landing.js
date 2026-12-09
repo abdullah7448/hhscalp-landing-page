@@ -1,0 +1,310 @@
+/* Scalp Care Combo landing page: checkout, incomplete-order capture, Meta Pixel + CAPI dedup, Clarity.
+ * Prices on the page are display only; the server recalculates everything.
+ * No messages are shown to the customer: invalid fields are only outlined in red. */
+(function () {
+  'use strict';
+  var cfgEl = document.getElementById('hh-config');
+  if (!cfgEl) return;
+  var C = JSON.parse(cfgEl.textContent), P = C.product, T = C.tracking;
+  var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+  var DRAFT_KEY = 'hh_checkout_draft';
+  var BN = '০১২৩৪৫৬৭৮৯';
+
+  /* ---------- helpers ---------- */
+  function bn(s) { return String(s).replace(/\d/g, function (d) { return BN[d]; }); }
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+      var r = crypto.getRandomValues(new Uint8Array(1))[0] % 16;
+      return (c === 'x' ? r : (r & 3) | 8).toString(16);
+    });
+  }
+  function save(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function load(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function getCookie(n) { var m = document.cookie.match('(?:^|; )' + n + '=([^;]*)'); return m ? decodeURIComponent(m[1]) : null; }
+  function post(url, data, keepalive) {
+    return fetch(url, {
+      method: 'POST', credentials: 'same-origin', keepalive: !!keepalive,
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify(data)
+    });
+  }
+  function normPhone(v) {
+    var d = String(v || '').replace(/[০-৯]/g, function (c) { return BN.indexOf(c); }).replace(/\D/g, '');
+    if (d.indexOf('0088') === 0) d = d.slice(4); else if (d.indexOf('88') === 0 && d.length === 13) d = d.slice(2);
+    if (d.length === 10 && d[0] === '1') d = '0' + d;
+    return /^01[3-9]\d{8}$/.test(d) ? d : null;
+  }
+  function clarityEvent(name) { if (window.clarity) try { window.clarity('event', name); } catch (e) {} }
+
+  /* ---------- offer countdown (per visitor, restarts when it ends) ---------- */
+  (function countdown() {
+    var box = document.getElementById('countdown'); if (!box) return;
+    var end = +(load('hh_offer_end') || 0);
+    if (!end || end < Date.now()) { end = Date.now() + 43140 * 1000; save('hh_offer_end', end); }
+    var h = box.querySelector('[data-cd="h"]'), m = box.querySelector('[data-cd="m"]'), s = box.querySelector('[data-cd="s"]');
+    function pad(n) { return bn(n < 10 ? '0' + n : n); }
+    function tick() {
+      var left = Math.max(0, Math.floor((end - Date.now()) / 1000));
+      if (!left) { end = Date.now() + 43140 * 1000; save('hh_offer_end', end); left = 43140; }
+      h.textContent = pad(Math.floor(left / 3600)); m.textContent = pad(Math.floor(left % 3600 / 60)); s.textContent = pad(left % 60);
+    }
+    tick(); setInterval(tick, 1000);
+  })();
+
+  /* ---------- YouTube: load the player only when clicked ---------- */
+  document.addEventListener('click', function (e) {
+    var y = e.target.closest('.yt[data-yt]'); if (!y || y.querySelector('iframe')) return;
+    var f = document.createElement('iframe');
+    f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(y.getAttribute('data-yt')) + '?autoplay=1&rel=0&playsinline=1';
+    f.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture'; f.allowFullscreen = true; f.title = 'YouTube video';
+    y.appendChild(f); clarityEvent('video_play');
+  });
+
+  /* ---------- lightbox: review screenshots and certificates ---------- */
+  (function lightbox() {
+    var box = document.getElementById('lightbox'), img = document.getElementById('lightboxImg'), count = document.getElementById('lightboxCount');
+    if (!box) return;
+    var list = [], idx = 0, lastFocus = null, startX = null;
+    function show(i) {
+      idx = (i + list.length) % list.length;
+      img.src = list[idx].getAttribute('data-lb');
+      img.alt = (list[idx].querySelector('img') || {}).alt || '';
+      count.textContent = list.length > 1 ? bn(idx + 1) + ' / ' + bn(list.length) : '';
+    }
+    function open(btn) {
+      var group = btn.closest('[data-lb-group]');
+      list = group ? Array.prototype.slice.call(group.querySelectorAll('[data-lb]')) : [btn];
+      lastFocus = btn; show(list.indexOf(btn));
+      box.hidden = false; document.body.classList.add('lb-open');
+      box.querySelector('[data-lb-close]').focus();
+      clarityEvent('lightbox_open');
+    }
+    function close() { box.hidden = true; img.src = ''; document.body.classList.remove('lb-open'); if (lastFocus) lastFocus.focus(); }
+    document.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-lb]'); if (t) { open(t); return; }
+      if (box.hidden) return;
+      var step = e.target.closest('[data-lb-step]');
+      if (step) { show(idx + +step.getAttribute('data-lb-step')); return; }
+      if (e.target.closest('[data-lb-close]') || e.target === box) close();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (box.hidden) return;
+      if (e.key === 'Escape') close();
+      else if (e.key === 'ArrowRight') show(idx + 1);
+      else if (e.key === 'ArrowLeft') show(idx - 1);
+    });
+    box.addEventListener('touchstart', function (e) { startX = e.touches[0].clientX; }, { passive: true });
+    box.addEventListener('touchend', function (e) {
+      if (startX === null) return;
+      var dx = e.changedTouches[0].clientX - startX; startX = null;
+      if (Math.abs(dx) > 45) show(idx + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+  })();
+
+  /* ---------- consent (default mode "off": no banner, tracking on) ---------- */
+  function consentAllowed() {
+    var c = getCookie('hh_consent');
+    if (T.consentMode === 'off') return true;
+    if (T.consentMode === 'opt_in') return c === 'granted';
+    return c !== 'denied';
+  }
+
+  /* ---------- Meta Pixel + server copy (same event_name + event_id) ---------- */
+  var pixelReady = !T.pixelId, readyQueue = [], fired = {}, trackersLoaded = false;
+  function whenPixelReady(cb) { pixelReady ? cb() : readyQueue.push(cb); }
+  function flushReady() { if (pixelReady) return; pixelReady = true; while (readyQueue.length) readyQueue.shift()(); }
+
+  function loadTrackers() {
+    if (trackersLoaded || !consentAllowed()) return;
+    trackersLoaded = true;
+    if (T.pixelId) {
+      /* Official Meta Pixel base code */
+      !function (f, b, e, v, n, t, s) {
+        if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
+        if (!f._fbq) f._fbq = n; n.push = n; n.loaded = !0; n.version = '2.0'; n.queue = []; t = b.createElement(e); t.async = !0;
+        t.src = v; t.onload = function () { setTimeout(flushReady, 60); }; t.onerror = flushReady;
+        s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s);
+      }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
+      // Advanced matching here: hashed country only. Name/phone are matched server-side on Purchase.
+      fbq('init', T.pixelId, T.advancedMatching || {});
+      setTimeout(flushReady, 2500); // pixel blocked → still deliver the server copies
+    }
+    if (T.clarityId) {
+      /* Official Microsoft Clarity tag (form inputs are masked: data-clarity-mask) */
+      (function (c, l, a, r, i, t, y) {
+        c[a] = c[a] || function () { (c[a].q = c[a].q || []).push(arguments); };
+        t = l.createElement(r); t.async = 1; t.src = 'https://www.clarity.ms/tag/' + i;
+        y = l.getElementsByTagName(r)[0]; y.parentNode.insertBefore(t, y);
+      })(window, document, 'clarity', 'script', T.clarityId);
+      if (T.consentMode !== 'off') window.clarity('consent');
+    }
+    track('PageView');
+  }
+
+  function customData() {
+    var cd = {
+      content_ids: [P.contentId], content_type: 'product', content_name: P.name,
+      contents: [{ id: P.contentId, quantity: 1, item_price: P.price }],
+      num_items: 1, value: P.price, currency: P.currency
+    };
+    if (P.category) cd.content_category = P.category;
+    return cd;
+  }
+
+  function track(name) {
+    if (!consentAllowed() || !T.events || !T.events[name]) return false;
+    var eventId = name.toLowerCase() + '.' + uuid();
+    if (window.fbq && T.pixelId) fbq('track', name, name === 'PageView' ? {} : customData(), { eventID: eventId });
+    if (T.endpoint) {
+      // Sent once the pixel has loaded so the server copy carries the _fbp cookie.
+      whenPixelReady(function () {
+        try {
+          post(T.endpoint, { event_name: name, event_id: eventId, source_url: location.href, product_id: P.id, package_id: P.packageId, quantity: 1 }, true)
+            .catch(function () {});
+        } catch (e) {}
+      });
+    }
+    clarityEvent(name);
+    return true;
+  }
+  function fireOnce(name) { if (!fired[name] && track(name)) fired[name] = true; }
+
+  /* ViewContent: once, after the product section has been visible ~1s */
+  var details = document.getElementById('product-details');
+  if (details && 'IntersectionObserver' in window) {
+    var vcTimer = null;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) {
+          vcTimer = vcTimer || setTimeout(function () { fireOnce('ViewContent'); if (fired.ViewContent) io.disconnect(); }, 1000);
+        } else if (vcTimer) { clearTimeout(vcTimer); vcTimer = null; }
+      });
+    }, { threshold: 0.2 });
+    io.observe(details);
+  }
+
+  /* AddToCart: the visitor clicks an "order" button (adds the offer to the order) */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-order-cta]');
+    if (b) { fireOnce('AddToCart'); clarityEvent('cta_' + b.getAttribute('data-order-cta')); return; }
+    var c = e.target.closest('[data-clarity-event]');
+    if (c) clarityEvent(c.getAttribute('data-clarity-event'));
+  });
+
+  /* ---------- checkout form ---------- */
+  var form = document.getElementById('checkoutForm');
+  if (!form) { if (consentAllowed()) loadTrackers(); return; }
+  var f = { name: form.elements.name, phone: form.elements.phone, address: form.elements.address };
+  var btn = document.getElementById('submitBtn'), btnLabel = btn.textContent;
+  var idemKey = uuid(), busy = false, ordered = false, sendingKey = null;
+
+  // InitiateCheckout: the visitor starts on the form themselves (not our auto-focus from the sticky button).
+  var autoFocus = false;
+  form.addEventListener('focusin', function () { if (!autoFocus) fireOnce('InitiateCheckout'); });
+  form.addEventListener('input', function () { fireOnce('InitiateCheckout'); });
+
+  /* Sticky order bar (phone): hidden while the form is on screen; tapping it opens the form at the first empty field. */
+  var sticky = document.getElementById('stickyOrder'), orderSec = document.getElementById('order');
+  if (sticky && orderSec && 'IntersectionObserver' in window) {
+    new IntersectionObserver(function (en) { sticky.classList.toggle('hide', en[0].isIntersecting); }, { threshold: 0.15 }).observe(orderSec);
+  }
+  document.addEventListener('click', function (e) {
+    var go = e.target.closest('[data-goto-form]'); if (!go) return;
+    e.preventDefault();
+    var target = !f.name.value.trim() ? f.name : !f.address.value.trim() ? f.address : !normPhone(f.phone.value) ? f.phone : btn;
+    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(function () {
+      autoFocus = true;
+      try { target.focus({ preventScroll: true }); } catch (x) { target.focus(); }
+      autoFocus = false;
+    }, 450);
+  });
+
+  /* Draft = this form only, in this browser. An unfinished one is sent as a failed order. */
+  function complete(d) { return d && d.name && d.name.length >= 2 && normPhone(d.phone) && d.address && d.address.length >= 3; }
+  function saveDraft() {
+    var name = f.name.value.trim(), phone = f.phone.value.trim(), address = f.address.value.trim();
+    if (!name && !phone && !address) return null;
+    var d = load(DRAFT_KEY) || {};
+    // A different phone number is a different lead: start a new draft so it is reported too.
+    if (!d.key || (d.reported && normPhone(d.phone) !== normPhone(phone))) d = { key: uuid(), reported: false };
+    d.name = name; d.phone = phone; d.address = address; d.t = Date.now();
+    save(DRAFT_KEY, d);
+    return d;
+  }
+  function reportDraft(d, keepalive) {
+    if (!T.incompleteEndpoint || !complete(d) || d.reported || sendingKey === d.key) return;
+    sendingKey = d.key;
+    try {
+      post(T.incompleteEndpoint, {
+        draft_key: d.key, name: d.name, phone: normPhone(d.phone), address: d.address,
+        product_id: P.id, package_id: P.packageId, quantity: 1
+      }, keepalive).then(function (r) {
+        sendingKey = null;
+        if (r.ok || r.status === 422) { var cur = load(DRAFT_KEY); if (cur && cur.key === d.key) { cur.reported = true; save(DRAFT_KEY, cur); } }
+      }).catch(function () { sendingKey = null; });
+    } catch (e) { sendingKey = null; }
+  }
+
+  var draftTimer;
+  form.addEventListener('input', function (e) {
+    var fld = e.target.closest('.fld'); if (fld) fld.classList.remove('err');
+    clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 300);
+  });
+
+  // Leaving the page (closing the tab, switching app) with a filled but unsent form → failed order now.
+  function onLeave() { if (ordered || busy) return; var d = saveDraft(); if (d) reportDraft(d, true); }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') onLeave(); });
+  window.addEventListener('pagehide', onLeave);
+
+  // Page load: restore our draft and send it as a failed order if it was never sent.
+  (function restore() {
+    var d = load(DRAFT_KEY); if (!d) return;
+    if (!d.t || Date.now() - d.t > 30 * 86400000) { save(DRAFT_KEY, null); return; }
+    if (d.name && !f.name.value) f.name.value = d.name;
+    if (d.phone && !f.phone.value) f.phone.value = d.phone;
+    if (d.address && !f.address.value) f.address.value = d.address;
+    reportDraft(d, false);
+  })();
+
+  function mark(k, bad) { var box = form.querySelector('[data-f="' + k + '"]'); if (box) box.classList.toggle('err', bad); }
+  function validate() {
+    var name = f.name.value.trim(), phone = normPhone(f.phone.value), address = f.address.value.trim(), first = null;
+    mark('name', name.length < 2); if (name.length < 2) first = first || f.name;
+    mark('address', address.length < 8); if (address.length < 8) first = first || f.address;
+    mark('phone', !phone); if (!phone) first = first || f.phone;
+    if (first) first.focus();
+    return !first;
+  }
+  function setBusy(on) { busy = on; btn.disabled = on; btn.textContent = on ? '...' : btnLabel; }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (busy) return;
+    var draft = saveDraft() || {};
+    if (!validate()) { clarityEvent('checkout_invalid'); return; }
+    setBusy(true);
+    post(C.checkoutUrl, {
+      name: f.name.value.trim(), phone: normPhone(f.phone.value), address: f.address.value.trim(),
+      product_id: P.id, package_id: P.packageId, quantity: 1, idempotency_key: idemKey, draft_key: draft.key || null
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { r: r, j: j }; });
+    }).then(function (res) {
+      if (res.r.ok && res.j.redirect) {
+        ordered = true; save(DRAFT_KEY, null); clarityEvent('order_placed');
+        window.location.assign(res.j.redirect);
+        return;
+      }
+      setBusy(false);
+      if (res.r.status === 422 && res.j.errors) Object.keys(res.j.errors).forEach(function (k) { mark(k, true); });
+      else if (res.r.status === 419) location.reload(); // session expired: the draft refills the form
+      clarityEvent('checkout_error_' + res.r.status);
+    }).catch(function () {
+      // Network error: retrying reuses the same idempotency key, so no duplicate order.
+      setBusy(false);
+    });
+  });
+
+  if (consentAllowed()) loadTrackers();
+})();
