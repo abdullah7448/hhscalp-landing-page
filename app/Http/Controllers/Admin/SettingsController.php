@@ -59,6 +59,10 @@ class SettingsController extends Controller
             }
         }
 
+        if ($request->boolean('new_tester_key')) {
+            $values['tester.key'] = \Illuminate\Support\Str::random(32);
+        }
+
         $settings->save($values);
 
         return redirect()->route('admin.settings.edit')->with('ok', 'Settings saved.');

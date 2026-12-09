@@ -72,6 +72,20 @@
     <p class="muted" style="margin:0">API address is fixed as in the Bizmation documentation: <span class="mono">https://api.bizmation.io/api/orders/store</span> (orders) and <span class="mono">/api/orders/custom-ft</span> (failed orders). The same token is used for both.</p>
   </div>
 
+  <div class="card">
+    <h2>Developer test link</h2>
+    <p class="muted" style="margin-top:0">A customer can order once per 24 hours from one browser. Open this link once in your browser to place test orders without that limit (lasts 30 days). Do not share it.</p>
+    @if(\App\Support\OrderGuard::key() !== '')
+      <div class="fg">
+        <input type="text" readonly value="{{ url('/') }}/?tester={{ \App\Support\OrderGuard::key() }}" onclick="this.select()" class="mono">
+        <div class="h">Leave tester mode: <span class="mono">{{ url('/') }}/?tester=off</span></div>
+      </div>
+      <label class="chk"><input type="checkbox" name="new_tester_key" value="1"> Make a new link (the old link stops working)</label>
+    @else
+      <label class="chk"><input type="checkbox" name="new_tester_key" value="1"> Create a test link</label>
+    @endif
+  </div>
+
   <button class="btn p" type="submit">Save settings</button>
 </form>
 @endsection

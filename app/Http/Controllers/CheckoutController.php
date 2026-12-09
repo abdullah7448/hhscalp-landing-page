@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\CheckoutRequest;
+use App\Models\Order;
+use App\Support\OrderGuard;
 use App\Services\OrderException;
 use App\Services\OrderService;
 use Illuminate\Http\JsonResponse;
@@ -16,6 +18,12 @@ class CheckoutController extends Controller
     public function store(CheckoutRequest $request): JsonResponse
     {
         $data = $request->validated();
+
+        // A retried submit of the same order still gets its order; a new order within 24 h does not.
+        $recent = OrderGuard::recentOrder($request);
+        if ($recent && ! Order::where('idempotency_key', $data['idempotency_key'])->exists()) {
+            return response()->json(['already_ordered' => true, 'order_number' => $recent->order_number], 409);
+        }
 
         try {
             [$order, $created] = $this->orders->place($data, $request);
@@ -37,7 +45,9 @@ class CheckoutController extends Controller
             $request->session()->put('purchase_pixel', $order->id);
         }
 
-        return response()->json(['redirect' => route('order.success', $order), 'order_number' => $order->order_number]);
+        $response = response()->json(['redirect' => route('order.success', $order), 'order_number' => $order->order_number]);
+
+        return OrderGuard::isTester($request) ? $response : $response->withCookie(OrderGuard::orderedCookie($order));
     }
 
     /** Incomplete checkout saved in this browser (our own draft) → failed order for Bizmation. */

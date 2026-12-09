@@ -16,6 +16,8 @@ class Phone
         $digits = preg_replace('/\D+/', '', strtr($raw, ['০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9']));
         if (str_starts_with($digits, '0088')) {
             $digits = substr($digits, 4);
+        } elseif (str_starts_with($digits, '8800') && strlen($digits) === 14) {
+            $digits = substr($digits, 3); // "+880 01712..."
         } elseif (str_starts_with($digits, '88') && strlen($digits) === 13) {
             $digits = substr($digits, 2);
         }

@@ -7,6 +7,7 @@ use App\Services\Meta\EventFactory;
 use App\Services\Meta\MetaTracker;
 use App\Services\Meta\UserData;
 use App\Support\Consent;
+use App\Support\OrderGuard;
 use App\Support\Settings;
 use Illuminate\Http\Request;
 
@@ -14,6 +15,19 @@ class LandingController extends Controller
 {
     public function home(Request $request, MetaTracker $meta, Settings $settings)
     {
+        // Team test link: ?tester=KEY turns tester mode on, ?tester=off turns it off. Redirect so the key never reaches tracking.
+        if ($request->has('tester')) {
+            $to = redirect()->to(url('/'));
+            if ($request->query('tester') === 'off') {
+                return $to->withoutCookie(OrderGuard::TESTER);
+            }
+            if (OrderGuard::validKey($request->query('tester'))) {
+                return $to->withCookie(OrderGuard::testerCookie())->withoutCookie(OrderGuard::ORDERED);
+            }
+
+            return $to;
+        }
+
         $product = Product::where('is_active', true)->find(setting('store.default_product_id'))
             ?? Product::where('is_active', true)->orderBy('id')->first();
         abort_unless($product, 404);
@@ -44,7 +58,10 @@ class LandingController extends Controller
             'currency' => setting('store.currency', 'BDT'),
         ];
 
-        return response()->view('landing.show', compact('product', 'package', 'tracking', 'productData'))
+        $recentOrder = OrderGuard::recentOrder($request);
+        $tester = OrderGuard::isTester($request);
+
+        return response()->view('landing.show', compact('product', 'package', 'tracking', 'productData', 'recentOrder', 'tester'))
             ->header('Cache-Control', 'no-store, private');
     }
 }

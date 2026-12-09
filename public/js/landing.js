@@ -31,7 +31,9 @@
   }
   function normPhone(v) {
     var d = String(v || '').replace(/[০-৯]/g, function (c) { return BN.indexOf(c); }).replace(/\D/g, '');
-    if (d.indexOf('0088') === 0) d = d.slice(4); else if (d.indexOf('88') === 0 && d.length === 13) d = d.slice(2);
+    if (d.indexOf('0088') === 0) d = d.slice(4);
+    else if (d.indexOf('8800') === 0 && d.length === 14) d = d.slice(3); // "+880 01712..."
+    else if (d.indexOf('88') === 0 && d.length === 13) d = d.slice(2);
     if (d.length === 10 && d[0] === '1') d = '0' + d;
     return /^01[3-9]\d{8}$/.test(d) ? d : null;
   }
@@ -193,16 +195,27 @@
   });
 
   /* ---------- checkout form ---------- */
+  // Back/forward cache would show a stale form after ordering: reload to get the current state.
+  window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
+
   var form = document.getElementById('checkoutForm');
-  if (!form) { if (consentAllowed()) loadTrackers(); return; }
+  if (!form) {
+    if (document.getElementById('alreadyOrdered')) save(DRAFT_KEY, null); // ordered in the last 24 h
+    if (consentAllowed()) loadTrackers();
+    return;
+  }
   var f = { name: form.elements.name, phone: form.elements.phone, address: form.elements.address };
   var btn = document.getElementById('submitBtn'), btnLabel = btn.textContent;
   var idemKey = uuid(), busy = false, ordered = false, sendingKey = null;
 
   // InitiateCheckout: the visitor starts on the form themselves (not our auto-focus from the sticky button).
   var autoFocus = false;
-  form.addEventListener('focusin', function () { if (!autoFocus) fireOnce('InitiateCheckout'); });
-  form.addEventListener('input', function () { fireOnce('InitiateCheckout'); });
+  // AddToCart always goes before InitiateCheckout (some visitors scroll straight to the form).
+  function startCheckout() { fireOnce('AddToCart'); fireOnce('InitiateCheckout'); }
+  form.addEventListener('focusin', function () { if (!autoFocus) startCheckout(); });
+  form.addEventListener('input', startCheckout);
+  // Bangla or English digits, spaces, dashes, +880: shown back as 01XXXXXXXXX once valid.
+  f.phone.addEventListener('blur', function () { var p = normPhone(f.phone.value); if (p) { f.phone.value = p; mark('phone', false); } });
 
   /* Sticky order bar (phone): hidden while the form is on screen; tapping it opens the form at the first empty field. */
   var sticky = document.getElementById('stickyOrder'), orderSec = document.getElementById('order');
@@ -268,11 +281,21 @@
     reportDraft(d, false);
   })();
 
-  function mark(k, bad) { var box = form.querySelector('[data-f="' + k + '"]'); if (box) box.classList.toggle('err', bad); }
+  var MSG = {
+    name: 'অনুগ্রহ করে আপনার নাম লিখুন।',
+    address: 'অনুগ্রহ করে আপনার ঠিকানা লিখুন (এলাকা, থানা, জেলা)।',
+    phone: 'সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন 01712345678)।'
+  };
+  function mark(k, bad, msg) {
+    var box = form.querySelector('[data-f="' + k + '"]'); if (!box) return;
+    box.classList.toggle('err', bad);
+    var m = box.querySelector('.msg'); if (m) m.textContent = bad ? (msg || MSG[k] || '') : '';
+    var input = box.querySelector('input'); if (input) input.setAttribute('aria-invalid', bad ? 'true' : 'false');
+  }
   function validate() {
     var name = f.name.value.trim(), phone = normPhone(f.phone.value), address = f.address.value.trim(), first = null;
     mark('name', name.length < 2); if (name.length < 2) first = first || f.name;
-    mark('address', address.length < 8); if (address.length < 8) first = first || f.address;
+    mark('address', address.length < 5); if (address.length < 5) first = first || f.address;
     mark('phone', !phone); if (!phone) first = first || f.phone;
     if (first) first.focus();
     return !first;
@@ -297,7 +320,8 @@
         return;
       }
       setBusy(false);
-      if (res.r.status === 422 && res.j.errors) Object.keys(res.j.errors).forEach(function (k) { mark(k, true); });
+      if (res.r.status === 422 && res.j.errors) Object.keys(res.j.errors).forEach(function (k) { mark(k, true, res.j.errors[k][0]); });
+      else if (res.r.status === 409) { save(DRAFT_KEY, null); location.reload(); } // already ordered in the last 24 h
       else if (res.r.status === 419) location.reload(); // session expired: the draft refills the form
       clarityEvent('checkout_error_' + res.r.status);
     }).catch(function () {

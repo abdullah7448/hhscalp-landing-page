@@ -26,7 +26,7 @@ class CheckoutRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'phone' => ['required', 'string', 'regex:/^01[3-9]\d{8}$/'],
-            'address' => ['required', 'string', 'min:8', 'max:500'],
+            'address' => ['required', 'string', 'min:5', 'max:500'],
             'note' => ['nullable', 'string', 'max:500'],
             'product_id' => ['required', 'integer'],
             'package_id' => ['required', 'integer'],
@@ -42,9 +42,9 @@ class CheckoutRequest extends FormRequest
             'name.required' => 'অনুগ্রহ করে আপনার নাম লিখুন।',
             'name.min' => 'অনুগ্রহ করে আপনার পূর্ণ নাম লিখুন।',
             'phone.required' => 'মোবাইল নম্বর দিন।',
-            'phone.regex' => 'সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01 দিয়ে শুরু)।',
+            'phone.regex' => 'সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন 01712345678)।',
             'address.required' => 'অনুগ্রহ করে সম্পূর্ণ ঠিকানা লিখুন।',
-            'address.min' => 'অনুগ্রহ করে বিস্তারিত ঠিকানা লিখুন (এলাকা, থানা, জেলা)।',
+            'address.min' => 'অনুগ্রহ করে আপনার ঠিকানা লিখুন (এলাকা, থানা, জেলা)।',
         ];
     }
 }

@@ -11,6 +11,7 @@ return [
     'secret_keys' => [
         'meta.access_token',
         'bizmation.access_token',
+        'tester.key',
     ],
 
     'defaults' => [
@@ -43,6 +44,7 @@ return [
         'checkout.placeholder_address' => 'বাসা/রোড, এলাকা, থানা, জেলা',
         'checkout.submit_text' => 'অর্ডার কনফার্ম করুন',
         'checkout.show_note' => false,
+        'tester.key' => env('TESTER_KEY', ''), // team test link: /?tester=KEY (no 24 h order limit)
         'checkout.capture_abandoned' => (bool) env('CAPTURE_INCOMPLETE_ORDERS', true), // send incomplete checkouts to Bizmation as failed orders
 
         // Policies (plain text / simple line breaks)

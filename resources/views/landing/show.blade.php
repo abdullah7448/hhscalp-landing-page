@@ -201,20 +201,34 @@
 <section class="sec soft" id="order">
   <div class="wrap narrow">
     <h2>অর্ডার করতে ফর্মটি পূরণ করুন</h2>
+    @if($recentOrder)
+    <div class="ordered" id="alreadyOrdered" data-clarity-mask="true">
+      <div class="ordered-tick" aria-hidden="true">✓</div>
+      <h3>আপনি অর্ডার করেছেন!</h3>
+      <p>আমাদের প্রতিনিধি শীঘ্রই আপনাকে কল করে অর্ডারটি কনফার্ম করবেন।</p>
+      <p class="ordered-no">অর্ডার নম্বর: <b>{{ $recentOrder->order_number }}</b></p>
+      <a class="btn-cta" href="{{ route('order.success', $recentOrder) }}">অর্ডারের বিস্তারিত দেখুন</a>
+      @if($tel)<p class="ordered-help">কোনো পরিবর্তন করতে চাইলে কল করুন: <a href="tel:{{ $tel }}">{{ $phone }}</a></p>@endif
+    </div>
+    @else
+    @if($tester)<p class="tester-note">Tester mode: no 24-hour limit in this browser.</p>@endif
     <form id="checkoutForm" class="order" novalidate data-clarity-mask="true" autocomplete="on">
       <div class="col">
         <h3>Billing details</h3>
         <div class="fld" data-f="name">
           <label for="f_name">Name <abbr title="required">*</abbr></label>
-          <input id="f_name" name="name" type="text" autocomplete="name" maxlength="120" required>
+          <input id="f_name" name="name" type="text" autocomplete="name" maxlength="120" required aria-describedby="e_name">
+          <p class="msg" id="e_name" role="alert"></p>
         </div>
         <div class="fld" data-f="address">
           <label for="f_address">Address <abbr title="required">*</abbr></label>
-          <input id="f_address" name="address" type="text" autocomplete="street-address" maxlength="500" required>
+          <input id="f_address" name="address" type="text" autocomplete="street-address" maxlength="500" required aria-describedby="e_address">
+          <p class="msg" id="e_address" role="alert"></p>
         </div>
         <div class="fld" data-f="phone">
           <label for="f_phone">Phone <abbr title="required">*</abbr></label>
-          <input id="f_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="20" required>
+          <input id="f_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" required aria-describedby="e_phone" placeholder="01XXXXXXXXX">
+          <p class="msg" id="e_phone" role="alert"></p>
         </div>
         <h3>Shipping</h3>
         <div class="ship">
@@ -238,6 +252,7 @@
         <button type="submit" class="place" id="submitBtn">Place Order {{ $money($total) }}</button>
       </div>
     </form>
+    @endif
   </div>
 </section>
 
@@ -261,10 +276,12 @@
   <span class="lb-count" id="lightboxCount"></span>
 </div>
 
+@unless($recentOrder)
 <div class="sticky-order" id="stickyOrder">
   <div class="so-price"><b>{{ $money($total) }}</b>@if($regular > $price)<s>৳ {{ number_format($regular) }}</s>@endif</div>
   <a href="#order" class="so-btn" data-order-cta="sticky" data-goto-form>অর্ডার করুন</a>
 </div>
+@endunless
 
 <div class="float">
   @if($wa)<a class="f-wa" href="https://wa.me/{{ $wa }}" target="_blank" rel="noopener" aria-label="WhatsApp" data-clarity-event="whatsapp_float">
