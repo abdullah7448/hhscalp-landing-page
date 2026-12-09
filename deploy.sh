@@ -1,26 +1,42 @@
 #!/usr/bin/env bash
 # Update the site on the server with the latest code from GitHub.
-# Usage (inside the project folder):   bash deploy.sh
-# Different PHP binary (e.g. cPanel):  PHP=/usr/local/bin/php83 bash deploy.sh
+# Usage (inside the project folder, as root or the site user):   bash deploy.sh
+# Rebuild caches even when there is no new code:                 FORCE=1 bash deploy.sh
 set -euo pipefail
 
-cd "$(dirname "$0")"
-PHP="${PHP:-php}"
+cd "$(dirname "$(readlink -f "$0")")"
 BRANCH="${BRANCH:-main}"
 
+# Run as the owner of the project folder (CyberPanel's site user), never as root,
+# so file ownership stays correct for the web server.
+OWNER="$(stat -c %U .)"
+if [ "$(id -u)" = 0 ] && [ "$OWNER" != root ]; then
+  exec sudo -u "$OWNER" -H env FORCE="${FORCE:-0}" BRANCH="$BRANCH" PHP="${PHP:-}" bash "$(readlink -f "$0")" "$@"
+fi
+
+# PHP 8.4+ is required. Prefer the newest LiteSpeed PHP (CyberPanel), else "php".
+if [ -z "${PHP:-}" ]; then
+  PHP=php
+  for v in 89 88 87 86 85 84; do
+    if [ -x "/usr/local/lsws/lsphp$v/bin/php" ]; then PHP="/usr/local/lsws/lsphp$v/bin/php"; break; fi
+  done
+fi
+"$PHP" -r 'exit(PHP_VERSION_ID >= 80401 ? 0 : 1);' || { echo "PHP 8.4.1+ is required ($("$PHP" -r 'echo PHP_VERSION;') found)." >&2; exit 1; }
+
 if command -v composer >/dev/null 2>&1; then
-  COMPOSER=(composer)
+  COMPOSER=("$PHP" "$(command -v composer)")
 elif [ -f composer.phar ]; then
   COMPOSER=("$PHP" composer.phar)
 else
-  echo "Composer not found. Install it or put composer.phar in this folder." >&2
+  echo "Composer not found." >&2
   exit 1
 fi
+export COMPOSER_MEMORY_LIMIT=-1
 
 step() { printf '\n\033[1;32m==> %s\033[0m\n' "$1"; }
 
 if [ ! -f .env ]; then
-  echo ".env is missing. Run: cp .env.example .env && $PHP artisan key:generate, then fill in the database details." >&2
+  echo ".env is missing. Run the first-time server setup first." >&2
   exit 1
 fi
 
@@ -36,7 +52,7 @@ trap finish EXIT
 step "Fetching latest code ($BRANCH)"
 git fetch origin "$BRANCH"
 if [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$BRANCH")" ] && [ "${FORCE:-0}" != 1 ]; then
-  echo "Already up to date. (Run FORCE=1 bash deploy.sh to rebuild caches anyway.)"
+  echo "Already up to date. (FORCE=1 bash deploy.sh rebuilds caches anyway.)"
   exit 0
 fi
 
@@ -63,6 +79,9 @@ step "Rebuilding caches"
 step "Folder permissions"
 mkdir -p public/uploads/products storage/framework/{cache,sessions,views} storage/logs bootstrap/cache
 chmod -R ug+rwX storage bootstrap/cache public/uploads 2>/dev/null || true
+
+step "Reloading PHP (clears opcache)"
+pkill -u "$(id -un)" -x lsphp 2>/dev/null || true
 
 step "Maintenance mode off"
 "$PHP" artisan up
