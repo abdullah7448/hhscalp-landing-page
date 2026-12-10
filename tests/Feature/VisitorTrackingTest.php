@@ -1,0 +1,184 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\FailedOrder;
+use App\Models\TrackingEvent;
+use App\Models\User;
+use App\Models\Visitor;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class VisitorTrackingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const VID = '0b6c2f0e-2a52-4d3a-9b5e-6f0d1d2c3b4a';
+
+    private const SESSION = '11111111-2222-4333-8444-555555555555';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Http::fake();
+    }
+
+    private function batch(array $over = []): array
+    {
+        return $over + [
+            'visitor_id' => self::VID,
+            'session_id' => self::SESSION,
+            'events' => [
+                ['type' => 'visit', 'name' => null, 'data' => ['page' => '/', 'returning' => false], 't' => now()->getTimestampMs()],
+                ['type' => 'click', 'name' => 'অর্ডার করুন', 'data' => ['cta' => 'hero', 'opens_form' => true, 'section' => 'hero']],
+                ['type' => 'section', 'name' => 'videos', 'data' => null],
+                ['type' => 'video', 'name' => 'milestone', 'data' => ['video' => 'abc123', 'percent' => 25, 'watched' => 40]],
+                ['type' => 'scroll', 'name' => '50', 'data' => ['percent' => 50]],
+            ],
+            'summary' => ['max_scroll' => 62, 'last_section' => 'videos'],
+        ];
+    }
+
+    private function sendBatch(array $over = [])
+    {
+        return $this->withUnencryptedCookie('hh_vid', self::VID)->postJson('/t/b?utm_source=facebook', $this->batch($over));
+    }
+
+    public function test_behaviour_batch_creates_visitor_events_and_totals(): void
+    {
+        $this->seedStore();
+        $this->sendBatch()->assertOk()->assertJson(['ok' => true]);
+
+        $v = Visitor::sole();
+        $this->assertSame(self::VID, $v->uuid);
+        $this->assertSame(1, $v->visits);
+        $this->assertSame(1, $v->clicks);
+        $this->assertSame(40, $v->video_seconds);
+        $this->assertSame(62, $v->max_scroll);
+        $this->assertSame('videos', $v->last_section);
+        $this->assertSame('browsing', $v->status);
+        $this->assertSame(5, $v->events()->count());
+
+        // same session again: no new visit; a later session counts as a return visit
+        $this->sendBatch(['events' => [['type' => 'scroll', 'name' => '75', 'data' => ['percent' => 75]]], 'summary' => ['max_scroll' => 80]])->assertOk();
+        $this->assertSame(1, $v->fresh()->visits);
+        $this->sendBatch(['session_id' => 'aaaaaaaa-2222-4333-8444-555555555555', 'events' => [['type' => 'visit']], 'summary' => ['max_scroll' => 10]])->assertOk();
+        $v->refresh();
+        $this->assertSame(2, $v->visits);
+        $this->assertTrue($v->isReturning());
+        $this->assertSame(80, $v->max_scroll); // max is kept
+    }
+
+    public function test_identity_is_saved_and_invalid_values_ignored(): void
+    {
+        $this->seedStore();
+        $this->sendBatch(['identity' => ['name' => 'Karim', 'phone' => '০১৮১২-৩৪৫৬৭৮', 'address' => 'Uttara, Dhaka']])->assertOk();
+        $v = Visitor::sole();
+        $this->assertSame('Karim', $v->name);
+        $this->assertSame('01812345678', $v->phone);
+        $this->assertNotNull($v->identified_at);
+
+        $this->sendBatch(['identity' => ['name' => '', 'phone' => '123']])->assertOk();
+        $this->assertSame('01812345678', $v->fresh()->phone);
+    }
+
+    public function test_unknown_event_types_are_rejected(): void
+    {
+        $this->seedStore();
+        $this->sendBatch(['events' => [['type' => 'keystrokes', 'data' => ['x' => 1]]]])->assertStatus(422);
+        $this->assertSame(0, Visitor::count());
+    }
+
+    public function test_order_marks_visitor_completed_and_note_carries_behaviour(): void
+    {
+        Http::fake(['api.bizmation.io/*' => Http::response(['success' => true, 'data' => ['id' => 5]], 200)]);
+        $p = $this->seedStore();
+        $this->enableBizmation();
+        $this->sendBatch()->assertOk();
+
+        $this->withUnencryptedCookie('hh_vid', self::VID)->postJson('/checkout', $this->checkoutPayload($p))->assertOk();
+
+        $v = Visitor::sole();
+        $this->assertSame('completed', $v->status);
+        $this->assertSame('01712345678', $v->phone);
+        $this->assertTrue($v->events()->where('type', 'order')->exists());
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'orders/store') && str_contains((string) $r['note'], 'Scroll 62%'));
+    }
+
+    public function test_failed_orders_are_deduplicated_per_phone_for_24_hours(): void
+    {
+        $this->seedStore();
+        $send = fn () => $this->withUnencryptedCookie('hh_vid', self::VID)->postJson('/checkout/incomplete', [
+            'draft_key' => (string) Str::uuid(), 'name' => 'Karim', 'phone' => '01812345678', 'address' => 'Uttara, Dhaka',
+        ])->assertOk();
+
+        $send();
+        $send(); // returning visitor leaves again with a new draft
+        $this->assertSame(1, FailedOrder::count());
+        $this->assertSame('failed', Visitor::sole()->status);
+
+        $this->travel(25)->hours();
+        $send();
+        $this->assertSame(2, FailedOrder::count());
+    }
+
+    public function test_custom_meta_event_carries_known_customer_data(): void
+    {
+        $this->seedStore();
+        $this->enableMeta();
+        $this->sendBatch(['identity' => ['name' => 'Karim Mia', 'phone' => '01812345678']])->assertOk();
+
+        $this->withUnencryptedCookie('hh_vid', self::VID)->postJson('/t/event', [
+            'event_name' => 'VideoProgress', 'event_id' => 'videoprogress.'.Str::uuid(),
+            'source_url' => url('/'), 'params' => ['video_id' => 'abc123', 'percent' => 50],
+        ])->assertOk();
+
+        $e = TrackingEvent::sole();
+        $this->assertSame('VideoProgress', $e->event_name);
+        $this->assertSame(50, $e->payload['custom_data']['percent']);
+        $this->assertSame(hash('sha256', '8801812345678'), $e->payload['user_data']['ph'][0] ?? $e->payload['user_data']['ph']);
+        $this->assertArrayHasKey('external_id', $e->payload['user_data']);
+    }
+
+    public function test_landing_page_has_sections_ctas_and_tracker(): void
+    {
+        $this->seedStore();
+        $html = $this->get('/')->assertOk()->getContent();
+        foreach (array_keys(Visitor::SECTIONS) as $key) {
+            $this->assertStringContainsString('data-section="'.$key.'"', $html, $key);
+        }
+        foreach (['symptoms', 'videos', 'reviews', 'certs', 'contact'] as $cta) {
+            $this->assertStringContainsString('data-order-cta="'.$cta.'"', $html, $cta);
+        }
+        $this->assertStringContainsString('js/tracker.js', $html);
+        $this->assertStringContainsString('"behaviorEndpoint"', $html);
+    }
+
+    public function test_admin_dashboard_timeline_filters_and_export(): void
+    {
+        $this->seedStore();
+        $this->sendBatch(['identity' => ['name' => 'Karim', 'phone' => '01812345678']])->assertOk();
+        $this->withUnencryptedCookie('hh_vid', 'ffffffff-2222-4333-8444-555555555555')
+            ->postJson('/t/b', $this->batch(['visitor_id' => 'ffffffff-2222-4333-8444-555555555555', 'summary' => ['last_section' => 'hero']]))->assertOk();
+
+        $this->get('/admin/visitors')->assertRedirect(route('admin.login'));
+        $u = User::factory()->create();
+        $u->forceFill(['is_admin' => true])->save();
+        $this->actingAs($u);
+
+        $this->get('/admin/visitors')->assertOk()->assertSee('Karim')->assertSee('ffffffff', false);
+        $this->get('/admin/visitors?who=identified')->assertOk()->assertSee('Karim')->assertDontSee('ffffffff');
+        $this->get('/admin/visitors?section=hero')->assertOk()->assertDontSee('01812345678');
+        $this->get('/admin/visitors?video=1')->assertOk()->assertSee('Karim');
+
+        $v = Visitor::where('uuid', self::VID)->sole();
+        $this->getJson('/admin/visitors/'.$v->id, ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertSee('abc123');
+        $this->get('/admin/visitors/'.$v->id)->assertOk()->assertSee('Karim');
+
+        $csv = $this->get('/admin/visitors/export?who=identified')->assertOk()->streamedContent();
+        $this->assertStringContainsString('8801812345678', $csv);
+        $this->assertStringNotContainsString('ffffffff', $csv);
+    }
+}

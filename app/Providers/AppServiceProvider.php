@@ -29,7 +29,8 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(8)->by('co:'.$r->ip()),
             Limit::perHour(40)->by('coh:'.$r->ip()),
         ]);
-        RateLimiter::for('tracking', fn (Request $r) => Limit::perMinute(60)->by('tr:'.$r->ip()));
+        RateLimiter::for('tracking', fn (Request $r) => Limit::perMinute(90)->by('tr:'.$r->ip()));
+        RateLimiter::for('behavior', fn (Request $r) => Limit::perMinute(40)->by('bh:'.$r->ip()));
         RateLimiter::for('abandoned', fn (Request $r) => Limit::perMinute(6)->by('ab:'.$r->ip()));
         RateLimiter::for('admin-login', fn (Request $r) => Limit::perMinute(5)->by('al:'.$r->ip().'|'.strtolower((string) $r->input('email'))));
     }

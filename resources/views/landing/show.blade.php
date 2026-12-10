@@ -63,7 +63,7 @@
 </div>
 
 <main>
-<section class="hero">
+<section data-section="hero" class="hero">
   <div class="wrap narrow">
     <span class="pill">৩০ দিনের মানি ব্যাক গ্যারান্টি!</span>
     <h1>১৫ থেকে ৩০ দিনে ৯৯.৯৯% রেজাল্ট!</h1>
@@ -79,7 +79,7 @@
   </div>
 </section>
 
-<section class="sec">
+<section data-section="symptoms" class="sec">
   <div class="wrap">
     <h2>আপনার স্ক্যাল্পে কি এই <span class="red">লক্ষণগুলো</span> আছে?</h2>
     <p class="sub">লক্ষণগুলো মিলে গেলে আর দেরি করবেন না, ইনফেকশন বাড়তে দেবেন না।</p>
@@ -91,10 +91,11 @@
       </figure>
       @endforeach
     </div>
+    <div class="sec-cta"><a href="#order" class="btn-cta" data-order-cta="symptoms">এখনই অর্ডার করুন <span aria-hidden="true">→</span></a></div>
   </div>
 </section>
 
-<section class="sec soft" id="product-details">
+<section data-section="efficacy" class="sec soft" id="product-details">
   <div class="wrap two">
     <div>
       <h2 class="left">স্ক্যাল্প কেয়ার কম্বো-এর কার্যকারিতা:</h2>
@@ -109,7 +110,7 @@
   </div>
 </section>
 
-<section class="sec dark">
+<section data-section="videos" class="sec dark">
   <div class="wrap">
     <h2>গ্রাহকদের ভিডিও রিভিউ</h2>
     <p class="sub">যারা ব্যবহার করেছেন, তাদের মুখ থেকেই শুনুন সত্যতা</p>
@@ -122,10 +123,11 @@
       @endforeach
     </div>
     <p class="swipe-hint" aria-hidden="true">← স্লাইড করে আরও ভিডিও দেখুন →</p>
+    <div class="sec-cta"><a href="#order" class="btn-cta" data-order-cta="videos">এখনই অর্ডার করুন <span aria-hidden="true">→</span></a></div>
   </div>
 </section>
 
-<section class="sec">
+<section data-section="reviews" class="sec">
   <div class="wrap">
     <h2>আমাদের রয়েছে <span class="green">৯৩,০০০+</span> পজিটিভ রিভিউ</h2>
     <div class="hscroll" data-lb-group="reviews">
@@ -136,10 +138,11 @@
       @endfor
     </div>
     <p class="swipe-hint" aria-hidden="true">← স্লাইড করুন · ছবিতে চাপ দিয়ে বড় করে দেখুন →</p>
+    <div class="sec-cta"><a href="#order" class="btn-cta" data-order-cta="reviews">এখনই অর্ডার করুন <span aria-hidden="true">→</span></a></div>
   </div>
 </section>
 
-<section class="sec soft">
+<section data-section="certs" class="sec soft">
   <div class="wrap">
     <div class="center"><span class="pill yellow">১০০% পরীক্ষিত এবং অনুমোদিত</span></div>
     <h2>আমাদের সার্টিফিকেশন ও গুণমান নিশ্চিতকরণ</h2>
@@ -157,10 +160,11 @@
       @endforeach
     </div>
     <p class="swipe-hint" aria-hidden="true">← স্লাইড করুন · ছবিতে চাপ দিয়ে বড় করে দেখুন →</p>
+    <div class="sec-cta"><a href="#order" class="btn-cta" data-order-cta="certs">এখনই অর্ডার করুন <span aria-hidden="true">→</span></a></div>
   </div>
 </section>
 
-<section class="sec">
+<section data-section="package" class="sec">
   <div class="wrap narrow">
     <div class="pkg">
       <div class="pkg-head">
@@ -198,7 +202,7 @@
   </div>
 </section>
 
-<section class="sec soft" id="order">
+<section data-section="order" class="sec soft" id="order">
   <div class="wrap narrow">
     <h2>অর্ডার করতে ফর্মটি পূরণ করুন</h2>
     @if($recentOrder)
@@ -256,7 +260,7 @@
   </div>
 </section>
 
-<section class="sec">
+<section data-section="contact" class="sec">
   <div class="wrap narrow center">
     <h2>যেকোনো প্রয়োজনে যোগাযোগ করুন</h2>
     <div class="contact">
@@ -264,6 +268,7 @@
       @if($wa)<a class="c-wa" href="https://wa.me/{{ $wa }}" target="_blank" rel="noopener" data-clarity-event="whatsapp_click">WhatsApp করুন</a>@endif
       @if($tel)<a class="c-call" href="tel:{{ $tel }}" data-clarity-event="call_click">কল করুন</a>@endif
     </div>
+    <div class="sec-cta"><a href="#order" class="btn-cta" data-order-cta="contact">এখনই অর্ডার করুন <span aria-hidden="true">→</span></a></div>
   </div>
 </section>
 </main>
@@ -295,5 +300,6 @@
 
 @section('scripts')
 <script id="hh-config" type="application/json">{!! json_encode(['product' => $productData, 'tracking' => $tracking, 'checkoutUrl' => route('checkout.store')], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
+<script src="{{ asset('js/tracker.js') }}?v={{ filemtime(public_path('js/tracker.js')) }}" defer></script>
 <script src="{{ asset('js/landing.js') }}?v={{ filemtime(public_path('js/landing.js')) }}" defer></script>
 @endsection

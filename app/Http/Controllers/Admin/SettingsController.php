@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 /** Meta, Clarity and Bizmation settings. Saved values override .env. */
 class SettingsController extends Controller
 {
-    public const EVENTS = ['PageView', 'ViewContent', 'AddToCart', 'InitiateCheckout', 'Purchase'];
+    public const EVENTS = ['PageView', 'ViewContent', 'AddToCart', 'InitiateCheckout', 'Purchase', 'ReturningVisitor', 'SectionView', 'VideoProgress', 'CTAClick', 'IncompleteOrder'];
 
     private const SECRETS = ['meta.access_token', 'bizmation.access_token'];
 

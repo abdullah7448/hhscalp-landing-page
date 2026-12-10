@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin;
+use App\Http\Controllers\BehaviorController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\OrderController;
@@ -14,6 +15,7 @@ Route::get('/', [LandingController::class, 'home'])->middleware(CaptureAttributi
 Route::post('/checkout', [CheckoutController::class, 'store'])->middleware('throttle:checkout')->name('checkout.store');
 Route::post('/checkout/incomplete', [CheckoutController::class, 'incomplete'])->middleware('throttle:abandoned')->name('checkout.incomplete');
 Route::post('/t/event', [TrackingController::class, 'store'])->middleware('throttle:tracking')->name('track.event');
+Route::post('/t/b', [BehaviorController::class, 'store'])->middleware('throttle:behavior')->name('track.behavior');
 Route::get('/order/{order}', [OrderController::class, 'success'])->name('order.success');
 Route::get('/page/{page}', [PageController::class, 'show'])->name('page');
 
@@ -25,6 +27,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
     Route::middleware(['auth', 'can:admin'])->group(function () {
         Route::redirect('/', '/admin/orders')->name('dashboard');
+        Route::get('visitors/export', [Admin\VisitorController::class, 'export'])->name('visitors.export');
+        Route::get('visitors', [Admin\VisitorController::class, 'index'])->name('visitors.index');
+        Route::get('visitors/{visitor}', [Admin\VisitorController::class, 'show'])->name('visitors.show');
         Route::get('orders/export', [Admin\OrderController::class, 'export'])->name('orders.export');
         Route::get('orders', [Admin\OrderController::class, 'index'])->name('orders.index');
         Route::get('orders/{order:id}', [Admin\OrderController::class, 'show'])->name('orders.show');

@@ -81,6 +81,13 @@ The Meta access token and the Bizmation token never reach the browser.
 | AddToCart | The visitor first clicks an order button ("এখনই অর্ডার করুন", "অর্ডার করুন", "অফার মূল্যে অর্ডার করুন") |
 | InitiateCheckout | The visitor first focuses a field in the order form |
 | Purchase | The order is saved. The server event and the one-time browser event on the success page share one `event_id`. |
+| ReturningVisitor *(custom)* | First page view of a new session by a browser seen before |
+| SectionView *(custom)* | A page section becomes the main one on screen (once per section per page view) |
+| VideoProgress *(custom)* | A video reaches 25 / 50 / 75 / 95 / 100 % (`video_id`, `percent`) |
+| CTAClick *(custom)* | An order button is clicked (`button` = section key) |
+| IncompleteOrder *(custom, server only)* | A failed (unfinished) order is saved |
+
+Each event can be switched off in **Admin → Settings**. Once a visitor has typed their name/phone, custom events carry them hashed, with `external_id` = visitor ID.
 
 - **Deduplication:** each browser event and its server copy carry the same `event_id`.
 - **Server events include:**
@@ -88,6 +95,29 @@ The Meta access token and the Bizmation token never reach the browser.
   - unhashed `fbp`, `fbc`, IP and user agent.
 - **`fbc` source:** taken from the `_fbc` cookie; if that is missing, built from a valid `fbclid` in the landing URL.
 - **Retries:** a temporary Meta error is retried once, immediately.
+
+### Visitor analytics (Admin → Visitors)
+
+`public/js/tracker.js` keeps a first-party visitor ID (cookie `hh_vid` + localStorage) and, once typed or autofilled, name/phone/address (localStorage `hh_identity` + 180-day cookie `hh_id`). It batches behaviour to `POST /t/b`:
+
+- visits;
+- button clicks;
+- scroll depth;
+- section views and time spent per section;
+- last section seen;
+- form start;
+- video play/pause/seek, watch time and 25/50/75/95 % milestones (YouTube IFrame API or self-hosted `.vplayer[data-src]`).
+
+UTM, `fbclid` and referrer are read on the server.
+
+The dashboard has:
+
+- one row per visitor, with a New/Returning badge, source, video time, max scroll, last section, clicks and order status;
+- a timeline drawer;
+- filters;
+- a CSV export for Meta Custom Audiences.
+
+A returning visitor who fills in the form and leaves is sent as a failed order again, at most once per phone every 24 hours. Bizmation gets only orders and failed orders; the order note carries a one-line behaviour summary.
 
 ### Bizmation
 

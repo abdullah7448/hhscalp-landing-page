@@ -12,6 +12,7 @@
   <nav class="side">
     <div class="logo">{{ setting('store.brand') ?: setting('store.name') }}</div>
     @php($r = request()->route()?->getName() ?? '')
+    <a href="{{ route('admin.visitors.index') }}" class="{{ str_starts_with($r, 'admin.visitors') ? 'on' : '' }}">📊 Visitors</a>
     <a href="{{ route('admin.orders.index') }}" class="{{ str_starts_with($r, 'admin.orders') ? 'on' : '' }}">🧾 Orders</a>
     <a href="{{ route('admin.failed.index') }}" class="{{ str_starts_with($r, 'admin.failed') ? 'on' : '' }}">⚠️ Incomplete orders</a>
     <a href="{{ route('admin.products.index') }}" class="{{ str_starts_with($r, 'admin.products') ? 'on' : '' }}">📦 Products</a>

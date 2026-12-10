@@ -65,6 +65,11 @@ return [
         'meta.event.AddToCart' => true,
         'meta.event.InitiateCheckout' => true,
         'meta.event.Purchase' => true,
+        'meta.event.ReturningVisitor' => true,
+        'meta.event.SectionView' => true,
+        'meta.event.VideoProgress' => true,
+        'meta.event.CTAClick' => true,
+        'meta.event.IncompleteOrder' => true,
 
         // Microsoft Clarity
         'clarity.enabled' => (bool) env('CLARITY_ENABLED', false),

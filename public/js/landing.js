@@ -1,6 +1,6 @@
 /* Scalp Care Combo landing page: checkout, incomplete-order capture, Meta Pixel + CAPI dedup, Clarity.
  * Prices on the page are display only; the server recalculates everything.
- * No messages are shown to the customer: invalid fields are only outlined in red. */
+ * Invalid fields are outlined in red with a short message under them. */
 (function () {
   'use strict';
   var cfgEl = document.getElementById('hh-config');
@@ -54,14 +54,7 @@
     tick(); setInterval(tick, 1000);
   })();
 
-  /* ---------- YouTube: load the player only when clicked ---------- */
-  document.addEventListener('click', function (e) {
-    var y = e.target.closest('.yt[data-yt]'); if (!y || y.querySelector('iframe')) return;
-    var f = document.createElement('iframe');
-    f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(y.getAttribute('data-yt')) + '?autoplay=1&rel=0&playsinline=1';
-    f.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture'; f.allowFullscreen = true; f.title = 'YouTube video';
-    y.appendChild(f); clarityEvent('video_play');
-  });
+  /* YouTube / video player, visitor identity and behaviour tracking live in tracker.js */
 
   /* ---------- lightbox: review screenshots and certificates ---------- */
   (function lightbox() {
@@ -128,8 +121,9 @@
         t.src = v; t.onload = function () { setTimeout(flushReady, 60); }; t.onerror = flushReady;
         s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s);
       }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
-      // Advanced matching here: hashed country only. Name/phone are matched server-side on Purchase.
-      fbq('init', T.pixelId, T.advancedMatching || {});
+      // Advanced matching: country, plus the visitor ID and (once known in this browser) name/phone.
+      // The pixel hashes these values (SHA-256) before sending them.
+      fbq('init', T.pixelId, matching());
       setTimeout(flushReady, 2500); // pixel blocked → still deliver the server copies
     }
     if (T.clarityId) {
@@ -144,6 +138,22 @@
     track('PageView');
   }
 
+  function matching() {
+    var am = {}, k, base = T.advancedMatching || {};
+    for (k in base) am[k] = base[k];
+    var H = window.HHT;
+    if (H) {
+      am.external_id = H.visitorId();
+      var id = H.identity(), ph = id && normPhone(id.phone);
+      if (ph) am.ph = '88' + ph;
+      if (id && id.name) {
+        var parts = id.name.trim().toLowerCase().split(/\s+/);
+        am.fn = parts[0]; if (parts.length > 1) am.ln = parts[parts.length - 1];
+      }
+    }
+    return am;
+  }
+
   function customData() {
     var cd = {
       content_ids: [P.contentId], content_type: 'product', content_name: P.name,
@@ -154,22 +164,33 @@
     return cd;
   }
 
-  function track(name) {
+  var CUSTOM = { ReturningVisitor: 1, SectionView: 1, VideoProgress: 1, CTAClick: 1 };
+  function track(name, params) {
     if (!consentAllowed() || !T.events || !T.events[name]) return false;
     var eventId = name.toLowerCase() + '.' + uuid();
-    if (window.fbq && T.pixelId) fbq('track', name, name === 'PageView' ? {} : customData(), { eventID: eventId });
+    if (window.fbq && T.pixelId) {
+      if (CUSTOM[name]) {
+        var cd = customData(), p = { content_ids: cd.content_ids, content_name: cd.content_name }, k;
+        if (cd.content_category) p.content_category = cd.content_category;
+        for (k in (params || {})) p[k] = params[k];
+        fbq('trackCustom', name, p, { eventID: eventId });
+      } else fbq('track', name, name === 'PageView' ? {} : customData(), { eventID: eventId });
+    }
     if (T.endpoint) {
       // Sent once the pixel has loaded so the server copy carries the _fbp cookie.
       whenPixelReady(function () {
         try {
-          post(T.endpoint, { event_name: name, event_id: eventId, source_url: location.href, product_id: P.id, package_id: P.packageId, quantity: 1 }, true)
-            .catch(function () {});
+          var body = { event_name: name, event_id: eventId, source_url: location.href, product_id: P.id, package_id: P.packageId, quantity: 1 };
+          if (params) body.params = params;
+          post(T.endpoint, body, true).catch(function () {});
         } catch (e) {}
       });
     }
     clarityEvent(name);
     return true;
   }
+  // tracker.js sends its Meta custom events (ReturningVisitor, SectionView, VideoProgress, CTAClick) through here.
+  window.HHMeta = function (name, params) { return track(name, params); };
   function fireOnce(name) { if (!fired[name] && track(name)) fired[name] = true; }
 
   /* ViewContent: once, after the product section has been visible ~1s */
@@ -211,7 +232,9 @@
   // InitiateCheckout: the visitor starts on the form themselves (not our auto-focus from the sticky button).
   var autoFocus = false;
   // AddToCart always goes before InitiateCheckout (some visitors scroll straight to the form).
-  function startCheckout() { fireOnce('AddToCart'); fireOnce('InitiateCheckout'); }
+  var touched = false; // the visitor used the form in this page view
+  function sessId() { return window.HHT ? window.HHT.session() : ''; }
+  function startCheckout() { touched = true; fireOnce('AddToCart'); fireOnce('InitiateCheckout'); }
   form.addEventListener('focusin', function () { if (!autoFocus) startCheckout(); });
   form.addEventListener('input', startCheckout);
   // Bangla or English digits, spaces, dashes, +880: shown back as 01XXXXXXXXX once valid.
@@ -241,7 +264,10 @@
     if (!name && !phone && !address) return null;
     var d = load(DRAFT_KEY) || {};
     // A different phone number is a different lead: start a new draft so it is reported too.
-    if (!d.key || (d.reported && normPhone(d.phone) !== normPhone(phone))) d = { key: uuid(), reported: false };
+    // A returning visitor who uses the form again in a later session and leaves is reported again
+    // (the server keeps one failed order per phone per 24 h).
+    if (!d.key || (d.reported && (normPhone(d.phone) !== normPhone(phone) || (touched && d.sess !== sessId())))) d = { key: uuid(), reported: false };
+    if (touched || !d.sess) d.sess = sessId();
     d.name = name; d.phone = phone; d.address = address; d.t = Date.now();
     save(DRAFT_KEY, d);
     return d;

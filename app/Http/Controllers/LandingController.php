@@ -39,9 +39,10 @@ class LandingController extends Controller
         $tracking = [
             'consentMode' => Consent::mode(),
             'pixelId' => $meta->browserEnabled() ? (string) setting('meta.pixel_id') : null,
-            'events' => collect(EventFactory::BROWSER_EVENTS)->mapWithKeys(fn ($e) => [$e => $meta->eventEnabled($e)])->all(),
+            'events' => collect([...EventFactory::BROWSER_EVENTS, ...EventFactory::CUSTOM_EVENTS])->mapWithKeys(fn ($e) => [$e => $meta->eventEnabled($e)])->all(),
             'clarityId' => $settings->bool('clarity.enabled') ? (string) setting('clarity.project_id') : null,
             'endpoint' => route('track.event'),
+            'behaviorEndpoint' => route('track.behavior'),
             'incompleteEndpoint' => $settings->bool('checkout.capture_abandoned') ? route('checkout.incomplete') : null,
             'advancedMatching' => array_filter(['country' => UserData::hash(strtolower((string) setting('store.country_code', 'bd')))]),
         ];

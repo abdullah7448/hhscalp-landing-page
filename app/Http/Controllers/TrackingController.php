@@ -20,13 +20,20 @@ class TrackingController extends Controller
     public function store(Request $request, MetaTracker $meta, EventFactory $factory): JsonResponse
     {
         $data = $request->validate([
-            'event_name' => ['required', Rule::in(EventFactory::BROWSER_EVENTS)],
+            'event_name' => ['required', Rule::in(array_merge(EventFactory::BROWSER_EVENTS, EventFactory::CUSTOM_EVENTS))],
             'event_id' => ['required', 'string', 'regex:/^[A-Za-z0-9\-_.]{8,64}$/'],
             'source_url' => ['required', 'string', 'max:2000'],
             'product_id' => ['nullable', 'integer'],
             'package_id' => ['nullable', 'integer'],
             'quantity' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'params' => ['nullable', 'array'],
+            'params.section' => ['nullable', 'string', 'regex:/^[a-z_]{2,40}$/'],
+            'params.video_id' => ['nullable', 'string', 'regex:/^[A-Za-z0-9_\-]{3,40}$/'],
+            'params.percent' => ['nullable', 'integer', Rule::in([25, 50, 75, 95, 100])],
+            'params.button' => ['nullable', 'string', 'max:80'],
+            'params.visits' => ['nullable', 'integer', 'min:1', 'max:100000'],
         ]);
+        $custom = in_array($data['event_name'], EventFactory::CUSTOM_EVENTS, true);
 
         if (! Consent::allowsMarketing($request) || ! $meta->eventEnabled($data['event_name'])) {
             return response()->json(['queued' => false]);
@@ -39,12 +46,12 @@ class TrackingController extends Controller
         }
 
         $product = $data['product_id'] ?? null ? Product::with('category')->where('is_active', true)->find($data['product_id']) : null;
-        if ($data['event_name'] !== 'PageView' && ! $product) {
+        if ($data['event_name'] !== 'PageView' && ! $custom && ! $product) {
             return response()->json(['queued' => false], 422);
         }
         $package = $product ? $product->activePackages()->find($data['package_id'] ?? null) : null;
 
-        $event = $factory->fromBrowserRequest($request, $data['event_name'], $data['event_id'], $data['source_url'], $product, $package, (int) ($data['quantity'] ?? 1));
+        $event = $factory->fromBrowserRequest($request, $data['event_name'], $data['event_id'], $data['source_url'], $product, $package, (int) ($data['quantity'] ?? 1), $custom ? array_intersect_key($data['params'] ?? [], array_flip(['section', 'video_id', 'percent', 'button', 'visits'])) : []);
         $row = $meta->record($event, 'browser', null, true);
         $meta->dispatch($row);
 

@@ -38,7 +38,9 @@ class BizmationClient
     public function orderPayload(Order $order): array
     {
         $order->loadMissing('items.product');
-        $note = trim('Web order '.$order->order_number.($order->note ? ' | '.$order->note : ''));
+        // Call-centre context: where the customer came from and what they watched/read.
+        $behaviour = app(\App\Services\VisitorService::class)->summaryLine($order->visitor_id);
+        $note = trim('Web order '.$order->order_number.($order->note ? ' | '.$order->note : '').($behaviour ? ' | '.$behaviour : ''));
 
         return array_filter([
             'uu_id' => $order->visitor_id ?: $order->public_token,

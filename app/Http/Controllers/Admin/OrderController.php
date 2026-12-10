@@ -58,9 +58,13 @@ class OrderController extends Controller
     {
         $q = Order::query();
         if ($s = trim((string) $request->query('q'))) {
-            $q->where(fn ($w) => $w->where('order_number', 'like', "%{$s}%")
-                ->orWhere('customer_phone', 'like', '%'.preg_replace('/\D/', '', $s).'%')
-                ->orWhere('customer_name', 'like', "%{$s}%"));
+            $digits = preg_replace('/\D/', '', $s);
+            $q->where(function ($w) use ($s, $digits) {
+                $w->where('order_number', 'like', "%{$s}%")->orWhere('customer_name', 'like', "%{$s}%");
+                if (strlen($digits) >= 4) {
+                    $w->orWhere('customer_phone', 'like', "%{$digits}%");
+                }
+            });
         }
         if ($st = $request->query('status')) {
             $q->where('status', $st);

@@ -7,8 +7,10 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductPackage;
 use App\Services\Bizmation\BizmationSync;
+use App\Services\Meta\EventFactory;
 use App\Services\Meta\MetaTracker;
 use App\Support\Attribution;
+use App\Support\Consent;
 use App\Support\Phone;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -17,7 +19,7 @@ use Illuminate\Support\Str;
 
 class OrderService
 {
-    public function __construct(private MetaTracker $meta, private BizmationSync $bizmation) {}
+    public function __construct(private MetaTracker $meta, private BizmationSync $bizmation, private VisitorService $visitors) {}
 
     /** Server-side price calculation. Browser-submitted prices are never used. */
     public function quote(Product $product, ProductPackage $package, int $quantity): array
@@ -136,6 +138,8 @@ class OrderService
             throw $e;
         }
 
+        $this->quietly(fn () => $this->visitors->orderPlaced($order));
+
         // Sent to Bizmation right away, in this request (no queue).
         $this->sendToBizmation(fn () => $this->bizmation->syncOrder($order));
 
@@ -158,6 +162,12 @@ class OrderService
         // Customer already ordered recently with this phone: not an abandoned checkout.
         if ($reason === 'abandoned' && Order::where('customer_phone', $phone)->where('created_at', '>=', now()->subDay())->exists()) {
             return null;
+        }
+
+        // Returning visitors who drop off again: at most one failed order per phone per 24 hours.
+        if ($reason === 'abandoned' && ($recent = FailedOrder::where('customer_phone', $phone)->where('reason', 'abandoned')
+            ->whereNull('converted_order_id')->where('created_at', '>=', now()->subDay())->latest('id')->first())) {
+            return $recent;
         }
 
         $product = Product::find($data['product_id'] ?? null);
@@ -191,10 +201,24 @@ class OrderService
         }
 
         if ($failed->wasRecentlyCreated) {
+            $this->quietly(fn () => $this->visitors->orderFailed($failed));
+            if ($reason === 'abandoned' && $this->meta->eventEnabled('IncompleteOrder') && Consent::allowsMarketing($request)) {
+                $this->quietly(fn () => $this->meta->dispatch($this->meta->record(app(EventFactory::class)->incompleteOrder($failed, $request), 'server')));
+            }
             $this->sendToBizmation(fn () => $this->bizmation->syncFailedOrder($failed));
         }
 
         return $failed;
+    }
+
+    /** Dashboard / tracking extras must never break checkout. */
+    private function quietly(callable $fn): void
+    {
+        try {
+            $fn();
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     /** A Bizmation problem must never break the customer's checkout; the outcome is stored on the record. */
