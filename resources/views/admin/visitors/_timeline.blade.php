@@ -15,6 +15,7 @@
     <span class="b">Scroll {{ $visitor->max_scroll }}%</span>
     <span class="b">Last section: {{ $visitor->sectionLabel() ?: '—' }}</span>
     <span class="b">{{ $visitor->clicks }} clicks</span>
+    @if($visitor->last_click)<span class="b">Last click: “{{ \Illuminate\Support\Str::limit($visitor->last_click, 40) }}”@if($visitor->last_click_section) in {{ $visitor->sectionLabel($visitor->last_click_section) }}@endif</span>@endif
   </div>
   <dl class="kv" style="margin-top:10px">
     <dt>First source</dt><dd>@forelse($visitor->first_utm ?? [] as $k => $v){{ $k }}={{ $v }} @empty {{ $visitor->referrer ?: 'Direct' }} @endforelse</dd>

@@ -154,6 +154,9 @@
     };
   }
 
+  // YouTube: the iframe is created inside the click itself, so one tap starts the video
+  // (browsers only allow autoplay with sound during the tap). The IFrame API then attaches
+  // to that same iframe for watch-time tracking; it is warmed up in the background beforehand.
   var ytReady = null;
   function loadYouTubeApi() {
     if (ytReady) return ytReady;
@@ -162,43 +165,56 @@
       var prev = window.onYouTubeIframeAPIReady;
       window.onYouTubeIframeAPIReady = function () { if (prev) prev(); resolve(window.YT); };
       var s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.async = true;
-      s.onerror = reject; document.head.appendChild(s);
-      setTimeout(function () { reject(new Error('timeout')); }, 6000);
+      s.onerror = function () { ytReady = null; reject(new Error('blocked')); };
+      document.head.appendChild(s);
     });
     return ytReady;
   }
-  function plainEmbed(box, id) {
+  function warmYouTube() { loadYouTubeApi().catch(function () {}); }
+  function startYouTube(btn) {
+    var id = btn.getAttribute('data-yt');
+    // a <div> instead of the <button>, so the player inside stays fully clickable in every browser
+    var box = document.createElement('div');
+    box.className = btn.className + ' playing'; box.setAttribute('data-yt', id);
     var f = document.createElement('iframe');
-    f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) + '?autoplay=1&rel=0&playsinline=1';
-    f.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture'; f.allowFullscreen = true; f.title = 'YouTube video';
+    f.id = 'yt-' + id + '-' + Date.now();
+    f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) +
+      '?autoplay=1&rel=0&playsinline=1&modestbranding=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
+    f.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen';
+    f.allowFullscreen = true; f.title = 'YouTube video';
     box.appendChild(f);
-  }
-  function startYouTube(box) {
-    var id = box.getAttribute('data-yt');
-    box.classList.add('playing');
-    var holder = document.createElement('div'); box.appendChild(holder);
+    btn.parentNode.replaceChild(box, btn);
+    ev('video', 'open', { video: id });
+
     loadYouTubeApi().then(function (YT) {
-      var w, player = new YT.Player(holder, {
-        host: 'https://www.youtube-nocookie.com', videoId: id, width: '100%', height: '100%',
-        playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1 },
+      var w = null, api, player = new YT.Player(f.id, {
         events: {
-          onReady: function (e) { try { e.target.playVideo(); } catch (x) {} },
+          onReady: function () { if (w && api.playing()) w.onPlay(); },
           onStateChange: function (e) {
+            if (!w) return;
             if (e.data === YT.PlayerState.PLAYING) w.onPlay();
             else if (e.data === YT.PlayerState.PAUSED) w.onPause();
             else if (e.data === YT.PlayerState.ENDED) w.onEnd();
           }
         }
       });
-      w = watch(id, {
-        time: function () { try { return player.getCurrentTime(); } catch (e) { return 0; } },
-        duration: function () { try { return player.getDuration(); } catch (e) { return 0; } },
+      w = watch(id, api = {
+        time: function () { try { return player.getCurrentTime() || 0; } catch (e) { return 0; } },
+        duration: function () { try { return player.getDuration() || 0; } catch (e) { return 0; } },
         playing: function () { try { return player.getPlayerState() === YT.PlayerState.PLAYING; } catch (e) { return false; } },
-        pause: function () { player.pauseVideo(); }
+        pause: function () { try { player.pauseVideo(); } catch (e) {} }
       });
       box._hhw = w;
-    }).catch(function () { holder.remove(); plainEmbed(box, id); ev('video', 'play', { video: id, position: 0, untracked: true }); });
+    }).catch(function () { /* API blocked: the video still plays, only watch time is not tracked */ });
   }
+  // Warm up: when a video is near the screen, or the finger/mouse lands on one.
+  (function () {
+    var vids = document.querySelectorAll('.yt[data-yt]');
+    if (!vids.length) return;
+    document.addEventListener('pointerdown', function (e) { if (e.target.closest('.yt[data-yt]')) warmYouTube(); }, { passive: true });
+    function later() { (window.requestIdleCallback || function (cb) { setTimeout(cb, 1500); })(warmYouTube, { timeout: 4000 }); }
+    if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
+  })();
   function startSelfHosted(box) {
     var src = box.getAttribute('data-src'), id = box.getAttribute('data-video-id') || src.split('/').pop().replace(/\.[a-z0-9]+$/i, '').slice(0, 40);
     var v = document.createElement('video');

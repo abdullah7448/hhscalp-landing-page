@@ -53,6 +53,8 @@
 <meta property="product:price:amount" content="{{ $price }}">
 <meta property="product:price:currency" content="{{ setting('store.currency', 'BDT') }}">
 <link rel="preconnect" href="https://i.ytimg.com">
+<link rel="dns-prefetch" href="https://www.youtube-nocookie.com">
+<link rel="dns-prefetch" href="https://www.youtube.com">
 <link rel="preload" as="image" href="https://i.ytimg.com/vi/S1hsY1Xqlfk/hqdefault.jpg" fetchpriority="high">
 @endsection
 
@@ -86,7 +88,7 @@
     <div class="grid4">
       @foreach($symptoms as [$file, $label])
       <figure class="sym">
-        <img src="{{ asset('images/hh/'.$file) }}" alt="{{ $label }}" width="300" height="300" loading="lazy">
+        <img src="{{ asset('images/hh/'.$file) }}" alt="{{ $label }}" width="300" height="300" loading="lazy" decoding="async">
         <figcaption>{{ $label }}</figcaption>
       </figure>
       @endforeach
@@ -104,7 +106,7 @@
       </ul>
     </div>
     <div class="prod-card">
-      <img src="{{ $img }}" alt="{{ $product->name }}" width="800" height="800" loading="lazy">
+      <img src="{{ $img }}" alt="{{ $product->name }}" width="800" height="800" loading="lazy" decoding="async">
       <a href="#order" class="btn-cta" data-order-cta="efficacy">অর্ডার করুন</a>
     </div>
   </div>
@@ -117,7 +119,7 @@
     <div class="vgrid">
       @foreach($yt as $id)
       <button type="button" class="yt" data-yt="{{ $id }}" aria-label="রিভিউ ভিডিও চালু করুন">
-        <img src="https://i.ytimg.com/vi/{{ $id }}/hqdefault.jpg" alt="" width="480" height="360" loading="lazy">
+        <img src="https://i.ytimg.com/vi/{{ $id }}/hqdefault.jpg" alt="" width="480" height="360" loading="lazy" decoding="async">
         <span class="play" aria-hidden="true"></span>
       </button>
       @endforeach
@@ -133,7 +135,7 @@
     <div class="hscroll" data-lb-group="reviews">
       @for($i = 1; $i <= 6; $i++)
       <button type="button" class="shot" data-lb="{{ asset('images/hh/review'.$i.'.webp') }}" aria-label="রিভিউ {{ $i }} বড় করে দেখুন">
-        <img src="{{ asset('images/hh/review'.$i.'.webp') }}" alt="গ্রাহকের রিভিউ {{ $i }}" loading="lazy" width="320" height="560">
+        <img src="{{ asset('images/hh/review'.$i.'.webp') }}" alt="গ্রাহকের রিভিউ {{ $i }}" loading="lazy" decoding="async" width="320" height="560">
       </button>
       @endfor
     </div>
@@ -151,7 +153,7 @@
       @foreach($certs as [$file, $title, $rows, $text])
       <article class="cert">
         <button type="button" class="shot" data-lb="{{ asset('images/hh/'.$file) }}" aria-label="{{ $title }} বড় করে দেখুন">
-          <img src="{{ asset('images/hh/'.$file) }}" alt="{{ $title }}" loading="lazy" width="400" height="560">
+          <img src="{{ asset('images/hh/'.$file) }}" alt="{{ $title }}" loading="lazy" decoding="async" width="400" height="560">
         </button>
         <h3>{{ $title }}</h3>
         <dl>@foreach($rows as [$k, $v])<dt>{{ $k }}:</dt><dd>{{ $v }}</dd>@endforeach</dl>
@@ -168,7 +170,7 @@
   <div class="wrap narrow">
     <div class="pkg">
       <div class="pkg-head">
-        <img src="{{ asset('images/hh/offer-tag.webp') }}" alt="" width="70" height="70" loading="lazy">
+        <img src="{{ asset('images/hh/offer-tag.webp') }}" alt="" width="70" height="70" loading="lazy" decoding="async">
         <div><h2>কম্বো প্যাকেজে যা যা পাচ্ছেন</h2><p>আজই অর্ডার করলে পাচ্ছেন বিশেষ অফার!</p></div>
       </div>
       <ul class="pkg-items">

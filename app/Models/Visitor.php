@@ -25,6 +25,7 @@ class Visitor extends Model
             'has_fbclid' => 'boolean',
             'form_started' => 'boolean',
             'identified_at' => 'datetime',
+            'last_click_at' => 'datetime',
             'first_seen_at' => 'datetime',
             'last_seen_at' => 'datetime',
         ];

@@ -60,6 +60,9 @@ class VisitorTrackingTest extends TestCase
         $this->assertSame('videos', $v->last_section);
         $this->assertSame('browsing', $v->status);
         $this->assertSame(5, $v->events()->count());
+        $this->assertSame('অর্ডার করুন', $v->last_click);
+        $this->assertSame('hero', $v->last_click_section);
+        $this->assertNotNull($v->last_click_at);
 
         // same session again: no new visit; a later session counts as a return visit
         $this->sendBatch(['events' => [['type' => 'scroll', 'name' => '75', 'data' => ['percent' => 75]]], 'summary' => ['max_scroll' => 80]])->assertOk();

@@ -77,6 +77,12 @@ class VisitorService
             ];
             if ($type === 'click') {
                 $clicks++;
+                if (! isset($updates['last_click_at']) || $at >= $updates['last_click_at']) {
+                    $sec = (string) ($data['section'] ?? '');
+                    $updates['last_click'] = Str::limit((string) ($e['name'] ?? ''), 150, '') ?: null;
+                    $updates['last_click_section'] = isset(Visitor::SECTIONS[$sec]) ? $sec : null;
+                    $updates['last_click_at'] = $at;
+                }
             }
             if ($type === 'video') {
                 $video += max(0, min(600, (int) ($data['watched'] ?? 0)));

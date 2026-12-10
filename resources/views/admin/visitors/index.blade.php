@@ -37,7 +37,7 @@
 
 <div class="tw">
 <table class="t vt">
-  <tr><th>Visitor</th><th>Name &amp; phone</th><th>Source / content</th><th>Video</th><th>Scroll</th><th>Last section</th><th>Clicks</th><th>Order</th><th>Last seen</th></tr>
+  <tr><th>Visitor</th><th>Name &amp; phone</th><th>Source / content</th><th>Video</th><th>Scroll</th><th>Last section</th><th>Clicks / last click</th><th>Order</th><th>Last seen</th></tr>
   @forelse($visitors as $v)
   <tr class="vrow" data-href="{{ route('admin.visitors.show', $v) }}" tabindex="0">
     <td><span class="mono">{{ substr($v->uuid, 0, 8) }}</span><br>
@@ -47,7 +47,7 @@
     <td>{{ $v->videoTime() }}</td>
     <td>{{ $v->max_scroll }}%</td>
     <td>{{ $v->sectionLabel() ?: '—' }}</td>
-    <td>{{ $v->clicks }}</td>
+    <td>{{ $v->clicks }}@if($v->last_click)<br><span class="muted" title="{{ $v->last_click_at?->format('d M, H:i') }}">“{{ \Illuminate\Support\Str::limit($v->last_click, 26) }}”@if($v->last_click_section) · {{ $v->sectionLabel($v->last_click_section) }}@endif</span>@endif</td>
     <td><span class="b {{ ['completed' => 'green', 'failed' => 'red', 'browsing' => 'gray'][$v->status] ?? '' }}">{{ \App\Models\Visitor::STATUSES[$v->status] ?? $v->status }}</span></td>
     <td class="muted">{{ $v->last_seen_at?->diffForHumans() }}</td>
   </tr>
