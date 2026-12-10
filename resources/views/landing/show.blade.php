@@ -70,7 +70,7 @@
     <span class="pill">৩০ দিনের মানি ব্যাক গ্যারান্টি!</span>
     <h1>১৫ থেকে ৩০ দিনে ৯৯.৯৯% রেজাল্ট!</h1>
     <div class="video-box">
-      <button type="button" class="yt" data-yt="S1hsY1Xqlfk" aria-label="ভিডিও চালু করুন">
+      <button type="button" class="yt" data-yt="S1hsY1Xqlfk" data-title="Hero ভিডিও" aria-label="ভিডিও চালু করুন">
         <img src="https://i.ytimg.com/vi/S1hsY1Xqlfk/hqdefault.jpg" alt="" width="480" height="360" fetchpriority="high">
         <span class="play" aria-hidden="true"></span>
       </button>
@@ -118,7 +118,7 @@
     <p class="sub">যারা ব্যবহার করেছেন, তাদের মুখ থেকেই শুনুন সত্যতা</p>
     <div class="vgrid">
       @foreach($yt as $id)
-      <button type="button" class="yt" data-yt="{{ $id }}" aria-label="রিভিউ ভিডিও চালু করুন">
+      <button type="button" class="yt" data-yt="{{ $id }}" data-title="রিভিউ ভিডিও {{ $loop->iteration }}" aria-label="রিভিউ ভিডিও চালু করুন">
         <img src="https://i.ytimg.com/vi/{{ $id }}/hqdefault.jpg" alt="" width="480" height="360" loading="lazy" decoding="async">
         <span class="play" aria-hidden="true"></span>
       </button>

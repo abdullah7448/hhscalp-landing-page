@@ -87,14 +87,19 @@
   if (identity) storeIdentity(identity); // refresh expiry
 
   /* ---------- event queue → POST /t/b ---------- */
-  var queue = [], summary = { max_scroll: 0, last_section: null }, enabled = !!T.behaviorEndpoint;
+  var queue = [], enabled = !!T.behaviorEndpoint;
+  // pv = this page view; active = seconds the page has been open and visible (time on site)
+  var summary = { max_scroll: 0, last_section: null, pv: uuid(), active: 0 };
+  setInterval(function () { if (document.visibilityState === 'visible') summary.active++; }, 1000);
   function ev(type, name, data) {
     if (!enabled || !consentAllowed()) return;
     queue.push({ type: type, name: name == null ? null : String(name).slice(0, 150), data: data || null, t: Date.now() });
     if (queue.length >= 40) flush(false);
   }
+  var sentActive = 0;
   function flush(beacon) {
-    if (!enabled || !consentAllowed() || (!queue.length && !identityDirty)) return;
+    if (!enabled || !consentAllowed() || (!queue.length && !identityDirty && (summary.active === sentActive || (!beacon && summary.active - sentActive < 30)))) return;
+    sentActive = summary.active;
     var body = { _token: csrf, visitor_id: vid, session_id: sess.id, events: queue.splice(0, 60), summary: summary };
     if (identityDirty && identity) { body.identity = { name: identity.name, phone: identity.phone, address: identity.address }; identityDirty = false; }
     sess.last = Date.now(); save(SESS_KEY, sess);
@@ -115,42 +120,50 @@
 
   /* ---------- custom video player (YouTube IFrame API + self-hosted) ---------- */
   var players = [];
-  function watch(id, api) {
+  function watch(id, api, title) {
     // api: { time(), duration(), playing(), pause() }
     var st = { id: id, watched: 0, unreported: 0, last: 0, started: false, milestones: {}, api: api, timer: null };
     players.push(st);
     function take() { var w = st.unreported; st.unreported = 0; return w; }
+    // every video event says which video, where in it, how far (%) and the seconds watched since the last event
+    function info(extra, at) {
+      var t = at == null ? (api.time() || 0) : at, dur = api.duration() || 0, o = { video: id, position: Math.round(t) };
+      if (title) o.title = title;
+      if (dur > 0) { o.duration = Math.round(dur); o.percent = Math.min(100, Math.round(t / dur * 100)); }
+      for (var k in (extra || {})) o[k] = extra[k];
+      return o;
+    }
     function tick() {
       if (!api.playing()) return;
       st.watched++; st.unreported++;
       var t = api.time() || 0, dur = api.duration() || 0;
-      if (st.last && Math.abs(t - (st.last + 1)) > 2.5) ev('video', 'seek', { video: id, position: Math.round(t), from: Math.round(st.last) });
+      if (st.last && Math.abs(t - (st.last + 1)) > 2.5) ev('video', 'seek', info({ from: Math.round(st.last) }, t));
       st.last = t;
       if (dur > 0) {
         var pct = t / dur * 100;
         [25, 50, 75, 95].forEach(function (m) {
           if (pct >= m && !st.milestones[m]) {
             st.milestones[m] = true;
-            ev('video', 'milestone', { video: id, percent: m, position: Math.round(t), watched: take() });
+            ev('video', 'milestone', info({ percent: m, watched: take() }, t));
             meta('VideoProgress', { video_id: id, percent: m });
           }
         });
       }
-      if (st.unreported >= 15) ev('video', 'progress', { video: id, position: Math.round(t), watched: take() });
+      if (st.unreported >= 15) ev('video', 'progress', info({ watched: take() }, t));
     }
     return {
       onPlay: function () {
         players.forEach(function (o) { if (o !== st && o.api.playing()) try { o.api.pause(); } catch (e) {} });
-        ev('video', st.started ? 'resume' : 'play', { video: id, position: Math.round(api.time() || 0) });
+        ev('video', st.started ? 'resume' : 'play', info());
         st.started = true; st.last = api.time() || 0;
         if (!st.timer) st.timer = setInterval(tick, 1000);
       },
-      onPause: function () { ev('video', 'pause', { video: id, position: Math.round(api.time() || 0), watched: take() }); },
+      onPause: function () { ev('video', 'pause', info({ watched: take() })); },
       onEnd: function () {
         if (!st.milestones[100]) { st.milestones[100] = true; meta('VideoProgress', { video_id: id, percent: 100 }); }
-        ev('video', 'ended', { video: id, position: Math.round(api.duration() || 0), watched: take() });
+        ev('video', 'ended', info({ percent: 100, watched: take() }, api.duration() || 0));
       },
-      flush: function () { if (st.unreported) ev('video', 'progress', { video: id, position: Math.round(api.time() || 0), watched: take() }); }
+      flush: function () { if (st.unreported) ev('video', 'progress', info({ watched: take() })); }
     };
   }
 
@@ -172,10 +185,10 @@
   }
   function warmYouTube() { loadYouTubeApi().catch(function () {}); }
   function startYouTube(btn) {
-    var id = btn.getAttribute('data-yt');
+    var id = btn.getAttribute('data-yt'), title = btn.getAttribute('data-title') || '';
     // a <div> instead of the <button>, so the player inside stays fully clickable in every browser
     var box = document.createElement('div');
-    box.className = btn.className + ' playing'; box.setAttribute('data-yt', id);
+    box.className = btn.className + ' playing'; box.setAttribute('data-yt', id); if (title) box.setAttribute('data-title', title);
     var f = document.createElement('iframe');
     f.id = 'yt-' + id + '-' + Date.now();
     f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) +
@@ -184,7 +197,7 @@
     f.allowFullscreen = true; f.title = 'YouTube video';
     box.appendChild(f);
     btn.parentNode.replaceChild(box, btn);
-    ev('video', 'open', { video: id });
+    ev('video', 'open', title ? { video: id, title: title } : { video: id });
 
     loadYouTubeApi().then(function (YT) {
       var w = null, api, player = new YT.Player(f.id, {
@@ -203,7 +216,7 @@
         duration: function () { try { return player.getDuration() || 0; } catch (e) { return 0; } },
         playing: function () { try { return player.getPlayerState() === YT.PlayerState.PLAYING; } catch (e) { return false; } },
         pause: function () { try { player.pauseVideo(); } catch (e) {} }
-      });
+      }, title);
       box._hhw = w;
     }).catch(function () { /* API blocked: the video still plays, only watch time is not tracked */ });
   }
@@ -223,7 +236,7 @@
     var w = watch(id, {
       time: function () { return v.currentTime; }, duration: function () { return isFinite(v.duration) ? v.duration : 0; },
       playing: function () { return !v.paused && !v.ended; }, pause: function () { v.pause(); }
-    });
+    }, box.getAttribute('data-title') || '');
     v.addEventListener('play', w.onPlay); v.addEventListener('pause', function () { if (!v.ended) w.onPause(); }); v.addEventListener('ended', w.onEnd);
     box._hhw = w;
     v.play && v.play().catch(function () {});
@@ -343,7 +356,7 @@
       Object.keys(times).forEach(function (k) { var d = times[k] - (reported[k] || 0); if (d > 0) { delta[k] = d; reported[k] = times[k]; any = true; } });
       if (any) ev('section_time', null, delta);
       document.querySelectorAll('.yt, .vplayer').forEach(function (b) { if (b._hhw) b._hhw.flush(); });
-      ev('leave', null, { max_scroll: summary.max_scroll, last_section: summary.last_section, duration: Math.round((Date.now() - openedAt) / 1000) });
+      ev('leave', null, { max_scroll: summary.max_scroll, last_section: summary.last_section, duration: Math.round((Date.now() - openedAt) / 1000), active: summary.active });
       flush(true);
     }
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') leaving(); });

@@ -102,6 +102,59 @@ class VisitorTrackingTest extends TestCase
         $this->assertSame('Dhaka 25-45', $v->events()->where('type', 'visit')->sole()->data['utm']['adset_name']);
     }
 
+    public function test_time_on_site_per_video_and_section_times_add_up(): void
+    {
+        $this->seedStore();
+        $pv = "aaaa1111-2222-4333-8444-555555555555";
+        $video = fn ($w, $p) => ["type" => "video", "name" => "progress", "data" => ["video" => "abc123", "title" => "Hero ভিডিও", "watched" => $w, "percent" => $p]];
+        $this->sendBatch(["events" => [$video(30, 20), ["type" => "section_time", "data" => ["hero" => 40, "videos" => 15, "bogus" => 99]]], "summary" => ["pv" => $pv, "active" => 50]])->assertOk();
+        // same page view later: only the extra seconds count; a stale (smaller) total adds nothing
+        $this->sendBatch(["events" => [$video(20, 60), ["type" => "video", "name" => "pause", "data" => ["video" => "xyz789", "watched" => 5, "percent" => 10]]], "summary" => ["pv" => $pv, "active" => 80]])->assertOk();
+        $this->sendBatch(["events" => [["type" => "section_time", "data" => ["hero" => 5]]], "summary" => ["pv" => $pv, "active" => 70]])->assertOk();
+        // new page view starts its own counter
+        $this->sendBatch(["events" => [], "summary" => ["pv" => "bbbb1111-2222-4333-8444-555555555555", "active" => 12]])->assertOk();
+
+        $v = Visitor::sole();
+        $this->assertSame(92, $v->time_spent);
+        $this->assertSame(55, $v->video_seconds);
+        $vids = $v->videos();
+        $this->assertSame(["id" => "abc123", "title" => "Hero ভিডিও", "seconds" => 50, "percent" => 60], $vids[0]);
+        $this->assertSame("xyz789", $vids[1]["id"]);
+        $this->assertSame(["hero" => 45, "videos" => 15], $v->sectionTimes());
+        $this->assertSame("1:32", $v->timeOnSite());
+    }
+
+    public function test_campaign_and_content_are_kept_and_filterable(): void
+    {
+        $this->seedStore();
+        $this->withUnencryptedCookie("hh_vid", self::VID)->get("/?utm_source=facebook&utm_campaign=Winter+Sale&utm_content=Video+Ad+1")->assertOk();
+        $this->sendBatch()->assertOk();
+        $v = Visitor::sole();
+        $this->assertSame("Winter Sale", $v->utm_campaign);
+        $this->assertSame("Video Ad 1", $v->utm_content);
+
+        $u = User::factory()->create();
+        $u->forceFill(["is_admin" => true])->save();
+        $this->actingAs($u);
+        $this->get("/admin/visitors")->assertOk()->assertSee("Facebook campaign &amp; content performance", false)->assertSee("Winter Sale");
+        $this->get("/admin/visitors?campaign=Winter+Sale&content=Video+Ad+1&sort=time")->assertOk()->assertSee("#0b6c2f", false);
+        $this->get("/admin/visitors?campaign=Other")->assertOk()->assertDontSee("#0b6c2f", false);
+        $this->getJson("/admin/visitors/".$v->id, ["X-Requested-With" => "XMLHttpRequest"])->assertOk()->assertSee("Winter Sale")->assertSee("Video Ad 1")->assertSee("Time on site");
+    }
+
+    public function test_order_identifies_visitor_and_links_other_devices(): void
+    {
+        $p = $this->seedStore();
+        $this->sendBatch()->assertOk();
+        $other = "cccccccc-2222-4333-8444-555555555555";
+        $this->withUnencryptedCookie("hh_vid", $other)->postJson("/t/b", $this->batch(["visitor_id" => $other, "identity" => ["phone" => "01712345678"]]))->assertOk();
+        $this->withUnencryptedCookie("hh_vid", self::VID)->postJson("/checkout", $this->checkoutPayload($p))->assertOk();
+
+        $v = Visitor::where("uuid", self::VID)->sole();
+        $this->assertSame("Md Rahim Uddin", $v->name);
+        $this->assertSame("01712345678", $v->phone);
+        $this->assertSame([$other], $v->sameCustomer()->pluck("uuid")->all());
+    }
     public function test_unknown_event_types_are_rejected(): void
     {
         $this->seedStore();
@@ -186,8 +239,8 @@ class VisitorTrackingTest extends TestCase
         $u->forceFill(['is_admin' => true])->save();
         $this->actingAs($u);
 
-        $this->get('/admin/visitors')->assertOk()->assertSee('Karim')->assertSee('ffffffff', false);
-        $this->get('/admin/visitors?who=identified')->assertOk()->assertSee('Karim')->assertDontSee('ffffffff');
+        $this->get('/admin/visitors')->assertOk()->assertSee('Karim')->assertSee('#ffffff', false);
+        $this->get('/admin/visitors?who=identified')->assertOk()->assertSee('Karim')->assertDontSee('#ffffff');
         $this->get('/admin/visitors?section=hero')->assertOk()->assertDontSee('01812345678');
         $this->get('/admin/visitors?video=1')->assertOk()->assertSee('Karim');
 

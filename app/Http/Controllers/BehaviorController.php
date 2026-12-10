@@ -35,6 +35,8 @@ class BehaviorController extends Controller
             'summary' => ['nullable', 'array'],
             'summary.max_scroll' => ['nullable', 'integer', 'min:0', 'max:100'],
             'summary.last_section' => ['nullable', 'string', 'max:40'],
+            'summary.active' => ['nullable', 'integer', 'min:0', 'max:86400'],
+            'summary.pv' => ['nullable', 'string', 'regex:/^[A-Za-z0-9\-]{8,40}$/'],
         ]);
 
         // The cookie is the identity; the browser's copy is used only if the cookie is gone.
