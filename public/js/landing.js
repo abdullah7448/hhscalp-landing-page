@@ -297,16 +297,24 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') onLeave(); });
   window.addEventListener('pagehide', onLeave);
 
-  // Page load: restore our draft and send it as a failed order if it was never sent.
+  // Page load: refill the form from our draft (or the saved identity of a known visitor) and,
+  // for a visitor we already know, send a failed order right away, once per visit (session).
+  // The server keeps at most one per phone per 24 h and none if the phone ordered in the last 24 h.
   (function restore() {
-    var d = load(DRAFT_KEY); if (!d) return;
-    if (!d.t || Date.now() - d.t > 30 * 86400000) { save(DRAFT_KEY, null); return; }
-    if (d.name && !f.name.value) f.name.value = d.name;
-    if (d.phone && !f.phone.value) f.phone.value = d.phone;
-    if (d.address && !f.address.value) f.address.value = d.address;
-    reportDraft(d, false);
+    var d = load(DRAFT_KEY), id = window.HHT && window.HHT.identity();
+    if (d && (!d.t || Date.now() - d.t > 30 * 86400000)) { save(DRAFT_KEY, null); d = null; }
+    var src = d || id; if (!src) return;
+    if (src.name && !f.name.value) f.name.value = src.name;
+    if (src.phone && !f.phone.value) f.phone.value = src.phone;
+    if (src.address && !f.address.value) f.address.value = src.address;
+    if (d && d.reported && d.sess === sessId()) return; // already sent in this visit
+    var nd = {
+      key: d && !d.reported ? d.key : uuid(), reported: false, sess: sessId(), t: Date.now(),
+      name: f.name.value.trim(), phone: f.phone.value.trim(), address: f.address.value.trim()
+    };
+    save(DRAFT_KEY, nd);
+    reportDraft(nd, false);
   })();
-
   var MSG = {
     name: 'অনুগ্রহ করে আপনার নাম লিখুন।',
     address: 'অনুগ্রহ করে আপনার ঠিকানা লিখুন (এলাকা, থানা, জেলা)।',

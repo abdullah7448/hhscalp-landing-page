@@ -98,7 +98,7 @@ Each event can be switched off in **Admin → Settings**. Once a visitor has typ
 
 ### Visitor analytics (Admin → Visitors)
 
-`public/js/tracker.js` keeps a first-party visitor ID (cookie `hh_vid` + localStorage) and, once typed or autofilled, name/phone/address (localStorage `hh_identity` + 180-day cookie `hh_id`). It batches behaviour to `POST /t/b`:
+`public/js/tracker.js` keeps a first-party visitor ID (cookie `hh_vid` + localStorage) and, once typed or autofilled, name/phone/address (localStorage `hh_identity` + 10-year cookie `hh_id`; browsers may cap cookie lifetime, e.g. Chrome at 400 days, renewed on every visit). It batches behaviour to `POST /t/b`:
 
 - visits;
 - button clicks;
@@ -108,7 +108,11 @@ Each event can be switched off in **Admin → Settings**. Once a visitor has typ
 - form start;
 - video play/pause/seek, watch time and 25/50/75/95 % milestones (YouTube IFrame API or self-hosted `.vplayer[data-src]`).
 
-UTM, `fbclid` and referrer are read on the server.
+UTM, `fbclid`, referrer and Meta ad URL parameters are read on the server: `campaign_id/name`, `adset_id/name`, `ad_id/name`, `placement`, `site_source_name`. Set these in Ads Manager → URL parameters, for example:
+
+`utm_source=facebook&utm_campaign={{campaign.name}}&utm_content={{ad.name}}&campaign_id={{campaign.id}}&adset_name={{adset.name}}&ad_id={{ad.id}}&ad_name={{ad.name}}&placement={{placement}}`
+
+This data stays in the website backend only.
 
 The dashboard has:
 
@@ -117,7 +121,7 @@ The dashboard has:
 - filters;
 - a CSV export for Meta Custom Audiences.
 
-A returning visitor who fills in the form and leaves is sent as a failed order again, at most once per phone every 24 hours. Bizmation gets only orders and failed orders; the order note carries a one-line behaviour summary.
+A known visitor (name/phone/address saved in this browser) who opens the site is sent as a failed order immediately. This happens at most once per phone every 24 hours, and never if that phone ordered in the last 24 hours. Bizmation gets only orders and failed orders, with no tracking data.
 
 ### Bizmation
 

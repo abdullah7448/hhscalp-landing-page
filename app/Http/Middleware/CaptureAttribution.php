@@ -25,7 +25,7 @@ class CaptureAttribution
         $vid = $request->cookie(Attribution::VISITOR_COOKIE);
         if (! Attribution::validVisitorId($vid)) {
             $vid = (string) Str::uuid();
-            $newCookies[] = $this->cookie(Attribution::VISITOR_COOKIE, $vid, 60 * 24 * 365);
+            $newCookies[] = $this->cookie(Attribution::VISITOR_COOKIE, $vid, 60 * 24 * 3650);
         }
         $request->attributes->set('hh_vid', $vid);
 

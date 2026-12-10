@@ -84,6 +84,21 @@ class VisitorTrackingTest extends TestCase
         $this->assertSame('01812345678', $v->fresh()->phone);
     }
 
+    public function test_ad_url_parameters_are_kept_with_the_visitor(): void
+    {
+        $this->seedStore();
+        $this->withUnencryptedCookie('hh_vid', self::VID)
+            ->get('/?utm_source=facebook&utm_campaign=winter&ad_id=120200000001&ad_name=Video+Ad+1&adset_name=Dhaka+25-45')->assertOk();
+        $this->sendBatch()->assertOk();
+
+        $v = Visitor::sole();
+        $this->assertSame('Video Ad 1', $v->adLabel());
+        $this->assertSame('winter', $v->campaignLabel());
+        $this->assertSame('120200000001', $v->last_utm['ad_id']);
+        $this->assertStringContainsString('ad_name=Video', $v->landing_url);
+        $this->assertSame('Dhaka 25-45', $v->events()->where('type', 'visit')->sole()->data['utm']['adset_name']);
+    }
+
     public function test_unknown_event_types_are_rejected(): void
     {
         $this->seedStore();
@@ -91,7 +106,7 @@ class VisitorTrackingTest extends TestCase
         $this->assertSame(0, Visitor::count());
     }
 
-    public function test_order_marks_visitor_completed_and_note_carries_behaviour(): void
+    public function test_order_marks_visitor_completed_and_bizmation_gets_no_tracking_data(): void
     {
         Http::fake(['api.bizmation.io/*' => Http::response(['success' => true, 'data' => ['id' => 5]], 200)]);
         $p = $this->seedStore();
@@ -104,7 +119,7 @@ class VisitorTrackingTest extends TestCase
         $this->assertSame('completed', $v->status);
         $this->assertSame('01712345678', $v->phone);
         $this->assertTrue($v->events()->where('type', 'order')->exists());
-        Http::assertSent(fn ($r) => str_contains($r->url(), 'orders/store') && str_contains((string) $r['note'], 'Scroll 62%'));
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'orders/store') && $r['note'] === 'Web order '.\App\Models\Order::sole()->order_number);
     }
 
     public function test_failed_orders_are_deduplicated_per_phone_for_24_hours(): void

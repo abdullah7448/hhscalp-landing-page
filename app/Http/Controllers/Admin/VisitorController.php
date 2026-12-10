@@ -46,13 +46,13 @@ class VisitorController extends Controller
             fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel shows Bengali text
             // phone / fn / ln / country / external_id columns match Meta Custom Audience upload.
             fputcsv($out, ['phone', 'fn', 'ln', 'country', 'external_id', 'name', 'address', 'status', 'visits', 'returning',
-                'utm_source', 'utm_content', 'video_seconds', 'max_scroll', 'last_section', 'clicks', 'first_seen', 'last_seen']);
+                'utm_source', 'utm_content', 'campaign', 'ad', 'video_seconds', 'max_scroll', 'last_section', 'clicks', 'first_seen', 'last_seen']);
             $query->chunk(500, function ($rows) use ($out) {
                 foreach ($rows as $v) {
                     [$fn, $ln] = \App\Services\Meta\UserData::splitName($v->name);
                     fputcsv($out, array_map([$this, 'csvSafe'], [
                         Phone::toMeta($v->phone) ?? '', $fn ?? '', $ln ?? '', 'bd', $v->uuid, $v->name, $v->address, $v->status,
-                        $v->visits, $v->visits > 1 ? 'yes' : 'no', $v->utm_source, $v->utm_content, $v->video_seconds, $v->max_scroll,
+                        $v->visits, $v->visits > 1 ? 'yes' : 'no', $v->utm_source, $v->utm_content, $v->campaignLabel(), $v->adLabel(), $v->video_seconds, $v->max_scroll,
                         $v->last_section, $v->clicks, $v->first_seen_at?->format('Y-m-d H:i'), $v->last_seen_at?->format('Y-m-d H:i'),
                     ]));
                 }
@@ -97,7 +97,7 @@ class VisitorController extends Controller
             $q->where('last_section', $request->query('section'));
         }
         if ($src = trim((string) $request->query('source'))) {
-            $q->where(fn ($w) => $w->where('utm_source', 'like', "%{$src}%")->orWhere('utm_content', 'like', "%{$src}%"));
+            $q->where(fn ($w) => $w->where('utm_source', 'like', "%{$src}%")->orWhere('utm_content', 'like', "%{$src}%")->orWhere('last_utm', 'like', "%{$src}%")->orWhere('first_utm', 'like', "%{$src}%"));
         }
         if ($from = $request->date('from')) {
             $q->where('last_seen_at', '>=', $from->startOfDay());

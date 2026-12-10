@@ -13,7 +13,11 @@ class Attribution
 {
     public const VISITOR_COOKIE = 'hh_vid';
     public const FBC_COOKIE = 'hh_fbc';
-    public const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+    // UTM plus Meta ad URL parameters (set in Ads Manager → URL parameters, e.g. ad_name={{ad.name}}).
+    public const UTM_KEYS = [
+        'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id',
+        'campaign_id', 'campaign_name', 'adset_id', 'adset_name', 'ad_id', 'ad_name', 'placement', 'site_source_name',
+    ];
 
     /** fbclid values are URL-safe tokens; anything else is ignored. */
     public static function validFbclid(?string $v): bool

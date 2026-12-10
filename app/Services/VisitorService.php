@@ -64,7 +64,7 @@ class VisitorService
             $data = is_array($e['data'] ?? null) ? $this->cleanData($e['data']) : null;
             $at = isset($e['t']) && is_numeric($e['t']) ? $this->time((int) $e['t']) : $now;
             if ($type === 'visit' && $v->last_session_id !== $session) {
-                $data = array_filter(($data ?? []) + ['utm' => Attribution::utm($request) ?: null, 'referrer' => $request->session()->get('attr.referrer')]);
+                $data = array_filter(($data ?? []) + ['utm' => Attribution::utm($request) ?: null, 'url' => $request->session()->get('attr.landing_url'), 'referrer' => $request->session()->get('attr.referrer')]);
             }
             $rows[] = [
                 'visitor_id' => $v->id,
@@ -155,31 +155,6 @@ class VisitorService
         }
         $v->save();
         $v->events()->create(['type' => 'failed_order', 'name' => FailedOrder::REASONS[$f->reason] ?? $f->reason, 'data' => ['failed_order_id' => $f->id], 'occurred_at' => now()]);
-    }
-
-    /** One line for the call centre (Bizmation order note): where the customer came from and what they did. */
-    public function summaryLine(?string $uuid): ?string
-    {
-        $v = $this->find($uuid);
-        if (! $v) {
-            return null;
-        }
-        $parts = [];
-        $src = trim(($v->utm_source ?? '').($v->utm_content ? ' / '.$v->utm_content : ''));
-        if ($src !== '') {
-            $parts[] = 'Source: '.$src;
-        }
-        if ($v->video_seconds) {
-            $parts[] = 'Video '.$v->videoTime();
-        }
-        if ($v->max_scroll) {
-            $parts[] = 'Scroll '.$v->max_scroll.'%';
-        }
-        if ($v->visits > 1) {
-            $parts[] = 'Visits '.$v->visits;
-        }
-
-        return $parts ? implode(' | ', $parts) : null;
     }
 
     private function attribution(Request $request, Visitor $v): array

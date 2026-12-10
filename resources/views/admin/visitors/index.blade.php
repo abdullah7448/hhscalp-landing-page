@@ -27,7 +27,7 @@
     <select name="section"><option value="">All</option>
       @foreach(\App\Models\Visitor::SECTIONS as $k => $l)<option value="{{ $k }}" @selected(request('section') === $k)>{{ $l }}</option>@endforeach
     </select></div>
-  <div><label>Source / content</label><input type="search" name="source" value="{{ request('source') }}" placeholder="utm_source or utm_content"></div>
+  <div><label>Source / content</label><input type="search" name="source" value="{{ request('source') }}" placeholder="source, campaign, ad name / ID"></div>
   <div><label>From</label><input type="date" name="from" value="{{ request('from') }}"></div>
   <div><label>To</label><input type="date" name="to" value="{{ request('to') }}"></div>
   <label class="chk" style="margin:0 0 8px"><input type="checkbox" name="video" value="1" @checked(request('video') === '1')> Watched video</label>
@@ -43,7 +43,7 @@
     <td><span class="mono">{{ substr($v->uuid, 0, 8) }}</span><br>
       @if($v->isReturning())<span class="b amber">Returning · {{ $v->visits }}</span>@else<span class="b gray">New</span>@endif</td>
     <td>@if($v->name || $v->phone){{ $v->name ?: '—' }}<br><span class="mono">{{ $v->phone ?: '' }}</span>@else<span class="muted">Anonymous</span>@endif</td>
-    <td>{{ $v->utm_source ?: ($v->referrer ? parse_url($v->referrer, PHP_URL_HOST) : 'Direct') }}@if($v->utm_content)<br><span class="muted">{{ \Illuminate\Support\Str::limit($v->utm_content, 30) }}</span>@endif</td>
+    <td>{{ $v->utm_source ?: ($v->referrer ? parse_url($v->referrer, PHP_URL_HOST) : 'Direct') }}@if($v->adLabel())<br><span class="muted" title="{{ $v->campaignLabel() }}">Ad: {{ \Illuminate\Support\Str::limit($v->adLabel(), 30) }}</span>@endif</td>
     <td>{{ $v->videoTime() }}</td>
     <td>{{ $v->max_scroll }}%</td>
     <td>{{ $v->sectionLabel() ?: '—' }}</td>

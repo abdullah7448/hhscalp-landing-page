@@ -1,7 +1,7 @@
 /* tracker.js — visitor identity, behaviour and video-watch tracking for the landing page.
  *
  * - Persistent identity: visitor ID + name/phone/address (typed, autofilled or ordered) are kept in
- *   this site's localStorage and a 180-day first-party cookie, and re-attached on every later visit.
+ *   this site's localStorage and a 10-year first-party cookie, and re-attached on every later visit.
  * - Behaviour: visits (UTM / referrer are read server-side), button clicks, scroll depth,
  *   section views + time per section, last section before leaving, form start.
  * - Custom video player: YouTube (IFrame API) and self-hosted <video>, with watch time,
@@ -59,7 +59,7 @@
   }
   if (!vid || !UUID_RE.test(vid)) vid = uuid();
   save(VID_KEY, vid);
-  setCookie('hh_vid', vid, 365);
+  setCookie('hh_vid', vid, 3650); // 10 years
 
   /* ---------- session: new after 30 minutes of inactivity ---------- */
   var now = Date.now(), sess = load(SESS_KEY), newSession = !sess || !sess.id || now - (sess.last || 0) > 30 * 60 * 1000;
@@ -81,8 +81,8 @@
   var identity = readIdentity(), identityDirty = false;
   function storeIdentity(id) {
     identity = id; save(ID_KEY, id);
-    // compact copy in a first-party cookie (180 days) in case localStorage is cleared
-    setCookie('hh_id', JSON.stringify({ n: (id.name || '').slice(0, 60), p: id.phone || '', a: (id.address || '').slice(0, 150) }), 180);
+    // compact copy in a first-party cookie (10 years) in case localStorage is cleared
+    setCookie('hh_id', JSON.stringify({ n: (id.name || '').slice(0, 60), p: id.phone || '', a: (id.address || '').slice(0, 150) }), 3650);
   }
   if (identity) storeIdentity(identity); // refresh expiry
 

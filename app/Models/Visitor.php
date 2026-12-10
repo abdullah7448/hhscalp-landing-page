@@ -35,6 +35,17 @@ class Visitor extends Model
         return $this->hasMany(VisitorEvent::class);
     }
 
+    /** Ad the visitor came from (ad_name URL parameter, else utm_content). */
+    public function adLabel(): ?string
+    {
+        return ($this->last_utm['ad_name'] ?? null) ?: ($this->utm_content ?: ($this->last_utm['ad_id'] ?? null));
+    }
+
+    public function campaignLabel(): ?string
+    {
+        return ($this->last_utm['campaign_name'] ?? null) ?: (($this->last_utm['utm_campaign'] ?? null) ?: ($this->last_utm['campaign_id'] ?? null));
+    }
+
     public function isReturning(): bool
     {
         return $this->visits > 1;

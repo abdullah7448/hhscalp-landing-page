@@ -19,6 +19,7 @@
   <dl class="kv" style="margin-top:10px">
     <dt>First source</dt><dd>@forelse($visitor->first_utm ?? [] as $k => $v){{ $k }}={{ $v }} @empty {{ $visitor->referrer ?: 'Direct' }} @endforelse</dd>
     @if($visitor->last_utm && $visitor->last_utm !== $visitor->first_utm)<dt>Last source</dt><dd>@foreach($visitor->last_utm as $k => $v){{ $k }}={{ $v }} @endforeach</dd>@endif
+    @if($visitor->landing_url)<dt>Landing URL</dt><dd class="mono" style="word-break:break-all">{{ $visitor->landing_url }}</dd>@endif
     <dt>First seen</dt><dd>{{ $visitor->first_seen_at?->format('d M Y, H:i') }}</dd>
     @if($visitor->last_order_id)<dt>Order</dt><dd><a href="{{ route('admin.orders.show', $visitor->last_order_id) }}">Open order</a></dd>@endif
   </dl>
