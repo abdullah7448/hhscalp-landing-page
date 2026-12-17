@@ -30,6 +30,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('visitors/export', [Admin\VisitorController::class, 'export'])->name('visitors.export');
         Route::get('visitors', [Admin\VisitorController::class, 'index'])->name('visitors.index');
         Route::get('visitors/{visitor}', [Admin\VisitorController::class, 'show'])->name('visitors.show');
+        Route::get('marketing/export', [Admin\MarketingController::class, 'export'])->name('marketing.export');
+        Route::get('marketing', [Admin\MarketingController::class, 'index'])->name('marketing.index');
         Route::get('orders/export', [Admin\OrderController::class, 'export'])->name('orders.export');
         Route::get('orders', [Admin\OrderController::class, 'index'])->name('orders.index');
         Route::get('orders/{order:id}', [Admin\OrderController::class, 'show'])->name('orders.show');

@@ -50,6 +50,10 @@ class CaptureAttribution
         }
         if ($utm) {
             $session->put('attr.utm', $utm);
+            if ($marketing) {
+                // Survives the session (2 h), so a customer who comes back later to order keeps the campaign.
+                $newCookies[] = cookie(Attribution::UTM_COOKIE, json_encode($utm, JSON_UNESCAPED_UNICODE), 60 * 24 * Attribution::UTM_DAYS, '/', null, $request->isSecure(), true, false, 'lax');
+            }
         }
 
         if ($utm || $fbclid || ! $session->has('attr.landing_url')) {

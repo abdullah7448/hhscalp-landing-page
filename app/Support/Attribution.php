@@ -13,6 +13,8 @@ class Attribution
 {
     public const VISITOR_COOKIE = 'hh_vid';
     public const FBC_COOKIE = 'hh_fbc';
+    public const UTM_COOKIE = 'hh_utm';
+    public const UTM_DAYS = 30; // an order is credited to the last ad visit within this many days
     // UTM plus Meta ad URL parameters (set in Ads Manager → URL parameters, e.g. ad_name={{ad.name}}).
     public const UTM_KEYS = [
         'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id',
@@ -77,6 +79,56 @@ class Attribution
         return array_filter((array) $request->session()->get('attr.utm', []));
     }
 
+    /**
+     * UTM for an order: this visit's, else the last ad visit remembered in the browser
+     * (customers often click an ad, leave, and come back directly to order).
+     */
+    public static function orderUtm(Request $request): array
+    {
+        if ($utm = self::utm($request)) {
+            return $utm;
+        }
+        // Came from a newer ad click that had no URL parameters: the older campaign would be wrong.
+        if (! Consent::allowsMarketing($request) || self::hasFbclid($request->session()->get('attr.landing_url'))) {
+            return [];
+        }
+        $saved = json_decode((string) $request->cookie(self::UTM_COOKIE), true);
+
+        return is_array($saved) ? array_filter(array_intersect_key($saved, array_flip(self::UTM_KEYS)), fn ($v) => is_string($v) && $v !== '') : [];
+    }
+
+    public static function hasFbclid(?string $url): bool
+    {
+        parse_str((string) parse_url((string) $url, PHP_URL_QUERY), $query);
+
+        return self::validFbclid(is_string($query['fbclid'] ?? null) ? $query['fbclid'] : null);
+    }
+
+    /** Readable ad columns of an order. @param array{utm?:?array, landing_url?:?string, referrer?:?string} $attr */
+    public static function labels(array $attr): array
+    {
+        $utm = (array) ($attr['utm'] ?? []);
+        $pick = function (string ...$keys) use ($utm): ?string {
+            foreach ($keys as $k) {
+                if (is_string($utm[$k] ?? null) && trim($utm[$k]) !== '') {
+                    return Str::limit(trim($utm[$k]), 150, '');
+                }
+            }
+
+            return null;
+        };
+        $host = parse_url((string) ($attr['referrer'] ?? ''), PHP_URL_HOST) ?: null;
+
+        return [
+            'ad_source' => $pick('utm_source', 'site_source_name') ?? (self::hasFbclid($attr['landing_url'] ?? null) ? 'facebook' : ($host ? Str::limit($host, 150, '') : 'direct')),
+            'ad_campaign' => $pick('campaign_name', 'utm_campaign', 'campaign_id', 'utm_id'),
+            'ad_adset' => $pick('adset_name', 'utm_term', 'adset_id'),
+            'ad_name' => $pick('ad_name', 'ad_id'),
+            'ad_content' => $pick('utm_content'),
+            'ad_placement' => $pick('placement'),
+        ];
+    }
+
     /** Everything we persist with an order / failed order. */
     public static function forOrder(Request $request): array
     {
@@ -88,7 +140,7 @@ class Attribution
             'user_agent' => Str::limit((string) $request->userAgent(), 1000, ''),
             'fbp' => $marketing ? self::fbp($request) : null,
             'fbc' => $marketing ? self::fbc($request) : null,
-            'utm' => self::utm($request) ?: null,
+            'utm' => self::orderUtm($request) ?: null,
             'landing_url' => $request->session()->get('attr.landing_url'),
             'referrer' => $request->session()->get('attr.referrer'),
             'marketing_consent' => $marketing,

@@ -19,6 +19,9 @@ class CheckoutController extends Controller
     {
         $data = $request->validated();
 
+        // Customer closes the page while waiting: still finish, or the server Purchase (sent after the response) is lost.
+        ignore_user_abort(true);
+
         // A retried submit of the same order still gets its order; a new order within 24 h does not.
         $recent = OrderGuard::recentOrder($request);
         if ($recent && ! Order::where('idempotency_key', $data['idempotency_key'])->exists()) {

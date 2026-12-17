@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Services\Meta\EventFactory;
 use App\Services\Meta\MetaTracker;
+use App\Services\Meta\SafeData;
 use App\Support\Consent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,7 +36,8 @@ class TrackingController extends Controller
         ]);
         $custom = in_array($data['event_name'], EventFactory::CUSTOM_EVENTS, true);
 
-        if (! Consent::allowsMarketing($request) || ! $meta->eventEnabled($data['event_name'])) {
+        if (! Consent::allowsMarketing($request) || ! $meta->eventEnabled($data['event_name'])
+            || ($data['event_name'] === 'SectionView' && ! SafeData::sectionAllowed($data['params']['section'] ?? null))) {
             return response()->json(['queued' => false]);
         }
 

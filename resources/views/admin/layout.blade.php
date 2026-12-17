@@ -14,6 +14,7 @@
     @php($r = request()->route()?->getName() ?? '')
     <a href="{{ route('admin.visitors.index') }}" class="{{ str_starts_with($r, 'admin.visitors') ? 'on' : '' }}">📊 Visitors</a>
     <a href="{{ route('admin.orders.index') }}" class="{{ str_starts_with($r, 'admin.orders') ? 'on' : '' }}">🧾 Orders</a>
+    <a href="{{ route('admin.marketing.index') }}" class="{{ str_starts_with($r, 'admin.marketing') ? 'on' : '' }}">📣 Marketing data</a>
     <a href="{{ route('admin.failed.index') }}" class="{{ str_starts_with($r, 'admin.failed') ? 'on' : '' }}">⚠️ Incomplete orders</a>
     <a href="{{ route('admin.products.index') }}" class="{{ str_starts_with($r, 'admin.products') ? 'on' : '' }}">📦 Products</a>
     <a href="{{ route('admin.categories.index') }}" class="{{ str_starts_with($r, 'admin.categories') ? 'on' : '' }}">🏷️ Categories</a>

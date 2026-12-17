@@ -97,7 +97,7 @@ class OrderService
                     'currency' => setting('store.currency', 'BDT'),
                     'payment_method' => 'cod',
                     'purchase_event_id' => 'purchase.'.Str::uuid(),
-                ] + $attr);
+                ] + $attr + Attribution::labels($attr));
 
                 $order->items()->create([
                     'product_id' => $product->id,

@@ -123,6 +123,8 @@
       }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
       // Advanced matching: country, plus the visitor ID and (once known in this browser) name/phone.
       // The pixel hashes these values (SHA-256) before sending them.
+      // No automatic events: they would send the page title and button texts, which mention health topics.
+      fbq('set', 'autoConfig', false, T.pixelId);
       fbq('init', T.pixelId, matching());
       setTimeout(flushReady, 2500); // pixel blocked → still deliver the server copies
     }
@@ -156,21 +158,27 @@
 
   function customData() {
     var cd = {
-      content_ids: [P.contentId], content_type: 'product', content_name: P.name,
+      content_ids: [P.contentId], content_type: 'product',
       contents: [{ id: P.contentId, quantity: 1, item_price: P.price }],
       num_items: 1, value: P.price, currency: P.currency
     };
-    if (P.category) cd.content_category = P.category;
+    if (T.metaName) cd.content_name = T.metaName;
+    if (T.metaCategory) cd.content_category = T.metaCategory;
     return cd;
   }
 
   var CUSTOM = { ReturningVisitor: 1, SectionView: 1, VideoProgress: 1, CTAClick: 1 };
   function track(name, params) {
     if (!consentAllowed() || !T.events || !T.events[name]) return false;
+    // Sections about symptoms / the condition are never reported to Meta (see SafeData.php).
+    var safe = T.metaSections || [];
+    if (name === 'SectionView' && safe.indexOf((params || {}).section) < 0) return false;
+    if (name === 'CTAClick' && safe.indexOf((params || {}).button) < 0) params = {};
     var eventId = name.toLowerCase() + '.' + uuid();
     if (window.fbq && T.pixelId) {
       if (CUSTOM[name]) {
-        var cd = customData(), p = { content_ids: cd.content_ids, content_name: cd.content_name }, k;
+        var cd = customData(), p = { content_ids: cd.content_ids }, k;
+        if (cd.content_name) p.content_name = cd.content_name;
         if (cd.content_category) p.content_category = cd.content_category;
         for (k in (params || {})) p[k] = params[k];
         fbq('trackCustom', name, p, { eventID: eventId });

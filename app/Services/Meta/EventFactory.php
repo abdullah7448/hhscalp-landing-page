@@ -27,8 +27,8 @@ class EventFactory
         return array_filter([
             'content_ids' => [$product->contentId()],
             'content_type' => 'product',
-            'content_name' => $product->name,
-            'content_category' => $product->category?->name,
+            'content_name' => SafeData::text($product->name),
+            'content_category' => SafeData::text($product->category?->name),
             'contents' => [['id' => $product->contentId(), 'quantity' => $quantity, 'item_price' => $unit]],
             'num_items' => $quantity,
             'value' => round($unit * $quantity, 2),
@@ -45,7 +45,7 @@ class EventFactory
             'event_name' => $eventName,
             'event_time' => time(),
             'event_id' => $eventId,
-            'event_source_url' => $sourceUrl,
+            'event_source_url' => SafeData::url($sourceUrl),
             'action_source' => 'website',
             'user_data' => UserData::build([
                 'name' => $visitor?->name,
@@ -59,9 +59,9 @@ class EventFactory
             ]),
         ];
         if (in_array($eventName, self::CUSTOM_EVENTS, true)) {
-            $cd = array_filter($params, fn ($v) => $v !== null && $v !== '');
+            $cd = array_filter(SafeData::params($params), fn ($v) => $v !== null && $v !== '');
             if ($product) {
-                $cd += ['content_ids' => [$product->contentId()], 'content_name' => $product->name, 'content_category' => $product->category?->name];
+                $cd += ['content_ids' => [$product->contentId()], 'content_name' => SafeData::text($product->name), 'content_category' => SafeData::text($product->category?->name)];
             }
             $event['custom_data'] = array_filter($cd, fn ($v) => $v !== null);
         } elseif ($eventName !== 'PageView' && $product) {
@@ -87,7 +87,7 @@ class EventFactory
             'event_name' => 'Purchase',
             'event_time' => $order->created_at->getTimestamp(),
             'event_id' => $order->purchase_event_id,
-            'event_source_url' => $order->landing_url ?: url('/'),
+            'event_source_url' => SafeData::url($order->landing_url ?: url('/')),
             'action_source' => 'website',
             'user_data' => UserData::build([
                 'name' => $order->customer_name,
@@ -104,8 +104,8 @@ class EventFactory
                 'currency' => $order->currency,
                 'content_ids' => array_column($contents, 'id'),
                 'content_type' => 'product',
-                'content_name' => $first?->product_name,
-                'content_category' => $product?->category?->name,
+                'content_name' => SafeData::text($first?->product_name),
+                'content_category' => SafeData::text($product?->category?->name),
                 'contents' => $contents,
                 'num_items' => (int) $order->items->sum('quantity'),
                 'order_id' => $order->order_number,
@@ -122,7 +122,7 @@ class EventFactory
             'event_name' => 'IncompleteOrder',
             'event_time' => time(),
             'event_id' => 'incomplete.'.$f->id,
-            'event_source_url' => $f->landing_url ?: url('/'),
+            'event_source_url' => SafeData::url($f->landing_url ?: url('/')),
             'action_source' => 'website',
             'user_data' => UserData::build([
                 'name' => $f->customer_name,
@@ -138,8 +138,8 @@ class EventFactory
                 'value' => (float) $f->total,
                 'currency' => setting('store.currency', 'BDT'),
                 'content_ids' => $product ? [$product->contentId()] : null,
-                'content_name' => $f->product_name,
-                'content_category' => $product?->category?->name,
+                'content_name' => SafeData::text($f->product_name),
+                'content_category' => SafeData::text($product?->category?->name),
                 'reason' => $f->reason,
             ], fn ($v) => $v !== null),
         ];

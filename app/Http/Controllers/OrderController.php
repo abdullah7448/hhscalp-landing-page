@@ -7,6 +7,7 @@ use App\Models\TrackingEvent;
 use App\Services\Meta\EventFactory;
 use App\Services\Meta\MetaTracker;
 use App\Services\Meta\UserData;
+use App\Support\Attribution;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -18,8 +19,12 @@ class OrderController extends Controller
         $order->load('items.product');
 
         $pixel = null;
+        // First view by the buyer: the checkout's session flag, or the same browser within an hour
+        // (a tracking request running at the same moment can overwrite the session and lose the flag).
         $flag = $request->session()->pull('purchase_pixel');
-        if ($flag === $order->id && $order->marketing_consent && $meta->browserEnabled() && $meta->eventEnabled('Purchase')) {
+        $buyer = $flag === $order->id
+            || ($order->visitor_id && Attribution::visitorId($request) === $order->visitor_id && $order->created_at->gt(now()->subHour()));
+        if ($buyer && $order->marketing_consent && $meta->browserEnabled() && $meta->eventEnabled('Purchase')) {
             // Mark atomically so a refresh / second tab never renders a second browser Purchase.
             $first = DB::table('orders')->where('id', $order->id)->whereNull('purchase_browser_rendered_at')
                 ->update(['purchase_browser_rendered_at' => now()]);

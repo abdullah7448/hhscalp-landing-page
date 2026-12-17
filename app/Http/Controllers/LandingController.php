@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Services\Meta\EventFactory;
 use App\Services\Meta\MetaTracker;
+use App\Services\Meta\SafeData;
 use App\Services\Meta\UserData;
 use App\Support\Consent;
 use App\Support\OrderGuard;
@@ -40,6 +41,10 @@ class LandingController extends Controller
             'consentMode' => Consent::mode(),
             'pixelId' => $meta->browserEnabled() ? (string) setting('meta.pixel_id') : null,
             'events' => collect([...EventFactory::BROWSER_EVENTS, ...EventFactory::CUSTOM_EVENTS])->mapWithKeys(fn ($e) => [$e => $meta->eventEnabled($e)])->all(),
+            // What the browser Pixel may send, same rules as the Conversions API copy.
+            'metaSections' => SafeData::SECTIONS,
+            'metaName' => SafeData::text($product->name),
+            'metaCategory' => SafeData::text($product->category?->name),
             'clarityId' => $settings->bool('clarity.enabled') ? (string) setting('clarity.project_id') : null,
             'endpoint' => route('track.event'),
             'behaviorEndpoint' => route('track.behavior'),
@@ -58,6 +63,8 @@ class LandingController extends Controller
             'deliveryCharge' => (float) setting('delivery.charge', 0),
             'currency' => setting('store.currency', 'BDT'),
         ];
+
+        $meta->resendPurchases();
 
         $recentOrder = OrderGuard::recentOrder($request);
         $tester = OrderGuard::isTester($request);

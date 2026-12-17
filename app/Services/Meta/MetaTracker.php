@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\TrackingEvent;
 use App\Support\Settings;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Meta event log. Each (event_name, event_id) is stored once (deduplication),
@@ -79,6 +80,32 @@ class MetaTracker
         }
 
         return $this->record($this->factory->purchase($order), 'server', $order);
+    }
+
+    /**
+     * Purchases that never reached the Conversions API (Meta down, bad token, PHP stopped early) are sent again
+     * with the same event_id. Runs after a landing page response, at most once every 5 minutes: no cron needed.
+     * Meta accepts events up to 7 days old but only deduplicates against the browser copy for 48 hours.
+     */
+    public function resendPurchases(): void
+    {
+        try {
+            if (! $this->serverEnabled() || ! $this->eventEnabled('Purchase') || ! Cache::add('meta.resend_purchases', 1, 300)) {
+                return;
+            }
+            $ids = TrackingEvent::where('event_name', 'Purchase')->where('attempts', '<', 30)
+                ->where(fn ($w) => $w->where('event_time', '>=', now()->subHours(47))
+                    ->orWhere(fn ($x) => $x->where('browser_sent', false)->where('event_time', '>=', now()->subDays(6))))
+                ->where(fn ($w) => $w->where(fn ($x) => $x->whereIn('status', ['pending', 'sending'])->where('updated_at', '<', now()->subMinutes(10)))
+                    ->orWhere(fn ($x) => $x->where('status', 'failed')->where('updated_at', '<', now()->subHour())))
+                ->orderBy('id')->limit(5)->pluck('id');
+            TrackingEvent::whereIn('id', $ids)->where('status', 'sending')->update(['status' => 'pending']);
+            foreach ($ids as $id) {
+                SendMetaEvent::dispatchAfterResponse($id);
+            }
+        } catch (\Throwable $e) {
+            report($e); // must never break the landing page
+        }
     }
 
     private function isDuplicate(QueryException $e): bool

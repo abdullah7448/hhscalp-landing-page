@@ -89,12 +89,13 @@ The Meta access token and the Bizmation token never reach the browser.
 
 Each event can be switched off in **Admin → Settings**. Once a visitor has typed their name/phone, custom events carry them hashed, with `external_id` = visitor ID.
 
+- **No health information is sent** (`app/Services/Meta/SafeData.php`): SectionView is skipped for the symptoms, facts and product-benefit sections; product names or categories that mention a condition are left out; server event URLs carry no query string; the Pixel's automatic events (page title, button texts) are off.
 - **Deduplication:** each browser event and its server copy carry the same `event_id`.
 - **Server events include:**
   - hashed `ph`, `fn`, `ln`, `country` and `external_id`;
   - unhashed `fbp`, `fbc`, IP and user agent.
 - **`fbc` source:** taken from the `_fbc` cookie; if that is missing, built from a valid `fbclid` in the landing URL.
-- **Retries:** a temporary Meta error is retried once, immediately.
+- **Retries:** a temporary Meta error is retried once, immediately. A Purchase that still was not delivered is sent again later (same `event_id`) when someone opens the landing page.
 
 ### Visitor analytics (Admin → Visitors)
 
@@ -110,7 +111,9 @@ Each event can be switched off in **Admin → Settings**. Once a visitor has typ
 
 UTM, `fbclid`, referrer and Meta ad URL parameters are read on the server: `campaign_id/name`, `adset_id/name`, `ad_id/name`, `placement`, `site_source_name`. Set these in Ads Manager → URL parameters, for example:
 
-`utm_source=facebook&utm_campaign={{campaign.name}}&utm_content={{ad.name}}&campaign_id={{campaign.id}}&adset_name={{adset.name}}&ad_id={{ad.id}}&ad_name={{ad.name}}&placement={{placement}}`
+`utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}&utm_content={{ad.name}}&campaign_id={{campaign.id}}&adset_name={{adset.name}}&adset_id={{adset.id}}&ad_name={{ad.name}}&ad_id={{ad.id}}&placement={{placement}}`
+
+**Admin → Marketing data** lists every order with its source, campaign, ad set, ad, content and placement, totals per campaign + ad set, and a CSV export. An order without URL parameters in the current visit is credited to the last ad visit of that browser in the previous 30 days (cookie `hh_utm`).
 
 This data stays in the website backend only.
 
