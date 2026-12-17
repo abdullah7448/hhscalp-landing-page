@@ -124,6 +124,7 @@
       // Advanced matching: country, plus the visitor ID and (once known in this browser) name/phone.
       // The pixel hashes these values (SHA-256) before sending them.
       // No automatic events: they would send the page title and button texts, which mention health topics.
+      fbq.disablePushState = true; // no extra automatic PageView when the URL changes (#order)
       fbq('set', 'autoConfig', false, T.pixelId);
       fbq('init', T.pixelId, matching());
       setTimeout(flushReady, 2500); // pixel blocked → still deliver the server copies
